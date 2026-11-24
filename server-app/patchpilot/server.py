@@ -996,11 +996,96 @@ print("__PATCHSCOPE_JSON_END__")
     return script.replace("__PATCHSCOPE_TARGET_JSON__", json.dumps(target))
 
 
-def build_spb_prepare_script(patch_path, log_dir, change_ref):
+SPB_COMPATIBILITY_HELPER = r'''
+def spb_version_family(value):
+    text = str(value or "")
+    if re.search(r"(?<![0-9])12[.]2[.]1[.]4(?:[.]0)?(?![0-9])", text):
+        return "12.2.1.4"
+    if re.search(r"(?<![0-9])14[.]1[.]2(?:[.][0-9]+)*(?![0-9])", text):
+        return "14.1.2"
+    return ""
+
+
+def inspect_spb_home_compatibility(bundle_path, oracle_home, install_type):
+    bundle_family = spb_version_family(bundle_path)
+    result = {"verified": False, "bundleFamily": bundle_family, "homeFamily": "",
+              "componentPath": "", "componentVersions": []}
+    if not oracle_home:
+        return result
+    oracle_home = os.path.abspath(oracle_home)
+    if not os.path.isdir(oracle_home):
+        raise RuntimeError("Selected ORACLE_HOME does not exist: %s" % oracle_home)
+
+    components_root = os.path.join(oracle_home, "inventory", "Components")
+    expected_component = {"oig": "oracle.oim.server"}.get(str(install_type or "").lower(), "")
+    version_paths = []
+    if expected_component:
+        component_root = os.path.join(components_root, expected_component)
+        if os.path.isdir(component_root):
+            for name in sorted(os.listdir(component_root)):
+                path = os.path.join(component_root, name)
+                if os.path.isdir(path):
+                    version_paths.append((name, path))
+        result["componentVersions"] = [item[0] for item in version_paths]
+        matching = [item for item in version_paths if not bundle_family or spb_version_family(item[0]) == bundle_family]
+        if matching:
+            result["componentPath"] = matching[0][1]
+
+    home_family = ""
+    for version, unused_path in version_paths:
+        home_family = spb_version_family(version)
+        if home_family:
+            break
+    if not home_family and os.path.isdir(components_root):
+        try:
+            for component_name in os.listdir(components_root):
+                component_root = os.path.join(components_root, component_name)
+                if not os.path.isdir(component_root):
+                    continue
+                for version in os.listdir(component_root):
+                    home_family = spb_version_family(version)
+                    if home_family:
+                        break
+                if home_family:
+                    break
+        except OSError:
+            pass
+    if not home_family:
+        comps_xml = os.path.join(oracle_home, "inventory", "ContentsXML", "comps.xml")
+        if os.path.isfile(comps_xml):
+            try:
+                with open(comps_xml, "r", encoding="utf-8", errors="replace") as handle:
+                    home_family = spb_version_family(handle.read(1024 * 1024))
+            except Exception:
+                pass
+    result["homeFamily"] = home_family
+
+    if bundle_family and home_family and bundle_family != home_family:
+        raise RuntimeError(
+            "SPB bundle/Oracle home version mismatch: the selected bundle targets %s, but %s contains %s components. "
+            "Select a %s Oracle home or use the SPB bundle for %s. No SPBAT phase was started."
+            % (bundle_family, oracle_home, home_family, bundle_family, home_family)
+        )
+    if expected_component and bundle_family and not result["componentPath"]:
+        available = ", ".join(result["componentVersions"]) or "none"
+        required_version = "12.2.1.4.0" if bundle_family == "12.2.1.4" else "14.1.2.x"
+        raise RuntimeError(
+            "The selected %s Oracle home is not compatible with this %s OIG SPB: required component %s/%s was not found "
+            "(available component versions: %s). Select the correct OIG Oracle home or the matching SPB bundle. No SPBAT phase was started."
+            % (oracle_home, bundle_family, expected_component, required_version, available)
+        )
+    result["verified"] = bool(bundle_family and home_family and bundle_family == home_family)
+    return result
+'''
+
+
+def build_spb_prepare_script(patch_path, log_dir, change_ref, oracle_home="", install_type=""):
     payload = {
         "patchPath": patch_path,
         "logDir": log_dir,
         "changeRef": change_ref,
+        "oracleHome": oracle_home,
+        "installType": install_type,
     }
     script = r'''
 import json
@@ -1050,6 +1135,12 @@ patch_dir, spbat_sh = resolve_spb_bundle(patch_dir)
 if not spbat_sh:
     raise RuntimeError("SPBAT shell script was not found below %s. Expected tools/spbat/generic/SPBAT/spbat.sh in the SPB bundle directory." % supplied_patch_dir)
 spbat_dir = os.path.dirname(spbat_sh)
+__PATCHSCOPE_SPB_COMPATIBILITY_HELPER__
+compatibility = inspect_spb_home_compatibility(
+    patch_dir,
+    str(request.get("oracleHome") or "").strip(),
+    str(request.get("installType") or "").strip(),
+)
 log_dir = str(request.get("logDir") or "").strip()
 if not log_dir:
     log_dir = os.path.join(patch_dir, "spbat_logs")
@@ -1132,13 +1223,16 @@ payload = {
     "logDir": log_dir,
     "opatchCandidates": list(dict.fromkeys(opatch_candidates))[:20],
     "opatchReadmes": list(dict.fromkeys(opatch_readmes))[:20],
+    "compatibility": compatibility,
 }
 
 print("__PATCHSCOPE_JSON_START__")
 print(json.dumps(payload))
 print("__PATCHSCOPE_JSON_END__")
 '''
-    return script.replace("__PATCHSCOPE_SPB_JSON__", json.dumps(payload))
+    return (script
+            .replace("__PATCHSCOPE_SPB_JSON__", json.dumps(payload))
+            .replace("__PATCHSCOPE_SPB_COMPATIBILITY_HELPER__", SPB_COMPATIBILITY_HELPER))
 
 
 def build_spb_report_script(log_dir, preferred_log="", phase=""):
@@ -2760,6 +2854,8 @@ patch_dir, spbat_sh = resolve_spb_bundle(patch_dir)
 if not spbat_sh:
     raise RuntimeError("SPBAT shell script was not found below %s. Expected tools/spbat/generic/SPBAT/spbat.sh in the SPB bundle directory." % supplied_patch_dir)
 spbat_dir = os.path.dirname(spbat_sh)
+__PATCHSCOPE_SPB_COMPATIBILITY_HELPER__
+compatibility = inspect_spb_home_compatibility(patch_dir, oracle_home, install_type)
 
 try:
     extra_args = shlex.split(extra_args_text) if extra_args_text else []
@@ -3010,6 +3106,7 @@ print("__PATCHSCOPE_JSON_END__")
         script
         .replace("__PATCHSCOPE_SPB_PHASE_JSON__", json.dumps(payload))
         .replace("__PATCHSCOPE_OPATCH_HEAP_HELPER__", REMOTE_OPATCH_HEAP_HELPER)
+        .replace("__PATCHSCOPE_SPB_COMPATIBILITY_HELPER__", SPB_COMPATIBILITY_HELPER)
     )
 
 
@@ -7273,7 +7370,15 @@ class PatchScopeHandler(http.server.SimpleHTTPRequestHandler):
                     raise ValueError("SPB download directory on server is required.")
                 log_dir = str(body.get("logDir") or "").strip()
                 change_ref = str(body.get("changeRef") or "spb-run").strip()
-                output = run_ssh(profile, remote_python_command(build_spb_prepare_script(patch_path, log_dir, change_ref)), timeout=ssh_timeout(35))
+                oracle_home = str(body.get("oracleHome") or "").strip()
+                install_type = str(body.get("installType") or "").strip().lower()
+                output = run_ssh(
+                    profile,
+                    remote_python_command(build_spb_prepare_script(
+                        patch_path, log_dir, change_ref, oracle_home, install_type
+                    )),
+                    timeout=ssh_timeout(35),
+                )
                 payload = parse_discovery_output(output)
                 send_json(self, 200, {"ok": True, "spb": payload})
                 return

@@ -5413,7 +5413,9 @@ async function prepareSpbRun() {
       ...connectionPayload(),
       patchPath: state.form.patchPath,
       logDir: spbLogDir(),
-      changeRef: state.form.changeRef
+      changeRef: state.form.changeRef,
+      oracleHome: selectedHome().oracleHome,
+      installType: spbInstallType()
     });
     state.spbPrepareResult = result.spb;
     if (result.spb.patchPath) state.form.patchPath = result.spb.patchPath;
@@ -5429,6 +5431,10 @@ async function prepareSpbRun() {
     setStatus("SPBAT ready", "good");
     log(`SPBAT script verified at ${result.spb.spbatScript}.`, "pass");
     log(`SPBAT log directory ready: ${result.spb.logDir}.`, "pass");
+    const compatibility = result.spb.compatibility || {};
+    if (compatibility.verified) {
+      log(`SPB compatibility verified: ${compatibility.bundleFamily} bundle and ${compatibility.homeFamily} Oracle home.`, "pass");
+    }
     if (candidates.length) log(`Found OPatch upgrade candidate in SPB download: ${candidates[0]}.`, "pass");
     if (readmes.length) log(`Found OPatch upgrade README: ${readmes[0]}.`, "pass");
   } catch (error) {

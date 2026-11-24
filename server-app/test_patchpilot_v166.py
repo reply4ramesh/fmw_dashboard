@@ -64,6 +64,58 @@ class PatchPilotV166Tests(unittest.TestCase):
         self.assertIn("state.form.patchPath = resolvedBundlePath;", javascript)
         self.assertIn("Resolved SPB bundle", javascript)
 
+    def test_spb_prepare_rejects_bundle_and_oig_home_version_mismatch(self):
+        server = app.patchpilot_server
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = pathlib.Path(temp_dir)
+            bundle_root = root / "IDM_SPB_12.2.1.4.261029"
+            spbat_dir = bundle_root / "tools" / "spbat" / "generic" / "SPBAT"
+            spbat_dir.mkdir(parents=True)
+            (spbat_dir / "spbat.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+
+            home_14c = root / "IAM14c"
+            (home_14c / "inventory" / "Components" / "oracle.oim.server" / "14.1.2.0.0").mkdir(parents=True)
+            script = server.build_spb_prepare_script(
+                str(bundle_root), "", "CHG-190", str(home_14c), "oig"
+            )
+            with self.assertRaisesRegex(RuntimeError, "bundle/Oracle home version mismatch"):
+                exec(compile(script, "<patchpilot-spb-mismatch-test>", "exec"), {})
+
+            phase_script = server.build_spb_phase_stream_script({
+                "installType": "oig",
+                "phase": "prestop",
+                "oracleHome": str(home_14c),
+                "patchPath": str(bundle_root),
+                "logDir": str(bundle_root / "spbat_logs"),
+            })
+            with self.assertRaisesRegex(RuntimeError, "bundle/Oracle home version mismatch"):
+                exec(compile(phase_script, "<patchpilot-spb-phase-mismatch-test>", "exec"), {})
+
+    def test_spb_prepare_verifies_matching_oig_component(self):
+        server = app.patchpilot_server
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = pathlib.Path(temp_dir)
+            bundle_root = root / "IDM_SPB_12.2.1.4.261029"
+            spbat_dir = bundle_root / "tools" / "spbat" / "generic" / "SPBAT"
+            spbat_dir.mkdir(parents=True)
+            (spbat_dir / "spbat.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+            home_12c = root / "IAM12c"
+            component = home_12c / "inventory" / "Components" / "oracle.oim.server" / "12.2.1.4.0"
+            component.mkdir(parents=True)
+
+            script = server.build_spb_prepare_script(
+                str(bundle_root), "", "CHG-191", str(home_12c), "oig"
+            )
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                exec(compile(script, "<patchpilot-spb-match-test>", "exec"), {})
+            prepared = server.parse_discovery_output(output.getvalue())
+            compatibility = prepared["compatibility"]
+            self.assertTrue(compatibility["verified"])
+            self.assertEqual("12.2.1.4", compatibility["bundleFamily"])
+            self.assertEqual("12.2.1.4", compatibility["homeFamily"])
+            self.assertEqual(str(component), compatibility["componentPath"])
+
     def test_batch_napply_supports_all_ids_and_patch_list_modes(self):
         server = app.patchpilot_server
 
