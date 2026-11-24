@@ -116,6 +116,21 @@ class PatchPilotV166Tests(unittest.TestCase):
             self.assertEqual("12.2.1.4", compatibility["homeFamily"])
             self.assertEqual(str(component), compatibility["componentPath"])
 
+    def test_spb_phase_stream_follows_nested_execution_log(self):
+        server = app.patchpilot_server
+        script = server.build_spb_phase_stream_script({
+            "installType": "oig",
+            "phase": "downtime",
+            "oracleHome": "/opt/oracle/IAM14c",
+            "patchPath": "/stage/IDM_SPB_14.1.2.1.261112",
+            "logDir": "/stage/IDM_SPB_14.1.2.1.261112/spbat_logs",
+        })
+        compile(script, "<patchpilot-spb-work-log-test>", "exec")
+        self.assertIn("SPBAT active execution log:", script)
+        self.assertIn("[SPBAT work log]", script)
+        self.assertIn("/binary-apply", script)
+        self.assertIn('"executionLog": work_log_state.get("path")', script)
+
     def test_batch_napply_supports_all_ids_and_patch_list_modes(self):
         server = app.patchpilot_server
 

@@ -2925,6 +2925,87 @@ def phase_log_hint():
         return phase_log
 
 
+work_log_state = {"path": "", "offset": 0, "remainder": "", "lastPoll": 0.0}
+
+
+def find_active_execution_log():
+    candidates = []
+    for root, dirs, files in os.walk(log_dir):
+        dirs[:] = [name for name in dirs if name.lower() not in ("tmp", "cache")]
+        root_low = root.replace("\\", "/").lower()
+        for name in files:
+            low = name.lower()
+            if not low.endswith((".log", ".out", ".txt")):
+                continue
+            path = os.path.join(root, name)
+            if os.path.abspath(path) == os.path.abspath(phase_log) or low.startswith("patchscope_spbat_"):
+                continue
+            try:
+                modified = os.path.getmtime(path)
+                size = os.path.getsize(path)
+            except OSError:
+                continue
+            priority = 0
+            if "/binary-apply" in root_low or "napply" in low:
+                priority += 4
+            if "/orchestration/logs" in root_low or low.startswith("spbat-"):
+                priority += 2
+            candidates.append((modified, priority, size, path))
+    if not candidates:
+        return ""
+    candidates.sort(reverse=True)
+    return candidates[0][3]
+
+
+def should_stream_execution_line(line):
+    text = str(line or "").strip()
+    if not text:
+        return False
+    return bool(re.search(
+        r"(?:applying interim patch|patching component|applysession|napply|opatch|patch(?:ing)?\s+(?:succeeded|failed)|"
+        r"success|completed|failed|failure|error|exception|warning|conflict|rollback|inventory)",
+        text,
+        re.I,
+    ))
+
+
+def stream_execution_log(force=False):
+    now = time.time()
+    if not force and now - work_log_state["lastPoll"] < 1.0:
+        return
+    work_log_state["lastPoll"] = now
+    active_path = find_active_execution_log()
+    if not active_path:
+        return
+    if active_path != work_log_state["path"]:
+        work_log_state["path"] = active_path
+        work_log_state["remainder"] = ""
+        try:
+            size = os.path.getsize(active_path)
+        except OSError:
+            size = 0
+        work_log_state["offset"] = max(0, size - 32768)
+        emit("SPBAT active execution log: %s" % active_path)
+    try:
+        with open(active_path, "rb") as handle:
+            handle.seek(work_log_state["offset"])
+            chunk = handle.read(128 * 1024)
+            work_log_state["offset"] = handle.tell()
+    except OSError:
+        return
+    if not chunk:
+        return
+    text = work_log_state["remainder"] + chunk.decode("utf-8", "replace")
+    lines = text.splitlines(True)
+    if lines and not lines[-1].endswith(("\n", "\r")):
+        work_log_state["remainder"] = lines.pop()
+    else:
+        work_log_state["remainder"] = ""
+    meaningful = [line.strip() for line in lines if should_stream_execution_line(line)]
+    for line in meaningful[-120:]:
+        emit("[SPBAT work log] %s" % line)
+
+
 def running_spbat_phase_processes():
     try:
         output = subprocess.check_output(["ps", "-eo", "pid=,args="], stderr=subprocess.STDOUT)
@@ -3050,15 +3131,20 @@ with open(phase_log, "ab") as log_handle:
                 break
         elif proc.poll() is not None:
             break
+        stream_execution_log()
         if time.time() - last_heartbeat > heartbeat_seconds:
             elapsed = int(time.time() - start)
             suppressed_note = ""
             if suppressed_lines:
                 suppressed_note = " %s routine output line(s) captured in the phase log instead of the browser stream." % suppressed_lines
                 suppressed_lines = 0
-            emit("SPBAT %s still running after %ss. Phase log: %s.%s" % (phase, elapsed, phase_log_hint(), suppressed_note))
+            active_log = work_log_state.get("path") or phase_log
+            emit("SPBAT %s still running after %ss. Active log: %s. Phase log: %s.%s" % (
+                phase, elapsed, active_log, phase_log_hint(), suppressed_note
+            ))
             last_heartbeat = time.time()
     returncode = proc.wait()
+    stream_execution_log(force=True)
 
 report_path = find_latest_report()
 summary = report_summary(report_path)
@@ -3090,6 +3176,7 @@ payload = {
     "logDir": log_dir,
     "opatchHeap": opatch_heap,
     "phaseLog": phase_log,
+    "executionLog": work_log_state.get("path") or "",
     "reportPath": report_path,
     "reportStatus": summary.get("status", ""),
     "summaryLines": summary.get("lines", [])[-20:],
