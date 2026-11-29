@@ -1,3 +1,5 @@
+import json
+import pathlib
 import unittest
 
 from collector import (
@@ -9,6 +11,14 @@ from collector import (
 
 
 class PatchClassificationTests(unittest.TestCase):
+    def test_packaged_patch_catalog_copies_are_identical(self):
+        app_catalog = pathlib.Path(__file__).resolve().parent / "patch_catalog.json"
+        config_catalog = app_catalog.parent.parent / "config" / "patch_catalog.json"
+        self.assertEqual(
+            json.loads(app_catalog.read_text(encoding="utf-8")),
+            json.loads(config_catalog.read_text(encoding="utf-8")),
+        )
+
     def assert_security(self, description, label):
         result = patch_presentation_classification(description)
         self.assertEqual(result["patchGroup"], "security")
@@ -88,7 +98,7 @@ class PatchClassificationTests(unittest.TestCase):
         self.assertGreater(len(recommendation["missingPatches"]), 1)
         self.assertNotIn("Not installed", [row.get("description") for row in recommendation["comparisonRows"]])
 
-    def test_october_catalog_and_superseded_generic_one_off(self):
+    def test_november_catalog_and_superseded_generic_one_off(self):
         recommendation = build_fmw_patch_recommendation(
             {
                 "patches": [{"patchId": "39904932", "description": "One-off", "appliedOn": "2026-09-08"}],
@@ -98,14 +108,14 @@ class PatchClassificationTests(unittest.TestCase):
             "/opt/oracle/IAM14c",
         )
 
-        self.assertEqual(recommendation["latestPatchId"], "40131416")
+        self.assertEqual(recommendation["latestPatchId"], "40292916")
         self.assertEqual(recommendation["comparisonRows"][0]["recommendationStatus"], "recommended")
         self.assertIn("40068276", recommendation["comparisonRows"][0]["recommendation"])
 
     def test_current_spb_is_authoritative_and_has_no_missing_members(self):
         recommendation = build_fmw_patch_recommendation(
             {
-                "patches": [{"patchId": "40131601", "description": "One-off", "appliedOn": "2026-10-22"}],
+                "patches": [{"patchId": "40229393", "description": "IDM STACK PATCH BUNDLE 12.2.1.4.261026", "appliedOn": "2026-11-22"}],
                 "versions": [{"key": "Oracle Fusion Middleware", "value": "12.2.1.4.0"}],
             },
             {"products": {"oam": True}},
@@ -115,6 +125,43 @@ class PatchClassificationTests(unittest.TestCase):
         self.assertEqual(recommendation["status"], "latest")
         self.assertEqual(recommendation["missingPatches"], [])
         self.assertEqual(recommendation["comparisonRows"][0]["recommendation"], "Latest")
+
+    def test_november_14c_spb_is_latest_even_when_inventory_lists_wrapper_patch(self):
+        recommendation = build_fmw_patch_recommendation(
+            {
+                "patches": [{
+                    "patchId": "40292916",
+                    "description": "IDM STACK PATCH BUNDLE 14.1.2.1.261112 (Patch 40292916) (Patch 40293129)",
+                    "appliedOn": "2026-11-24",
+                }],
+                "versions": [{"key": "Oracle Fusion Middleware", "value": "14.1.2.1.0"}],
+            },
+            {"products": {"oig": True}},
+            "/opt/oracle/IAM14c",
+        )
+
+        self.assertEqual(recommendation["status"], "latest")
+        self.assertEqual(recommendation["latestPatchId"], "40292916")
+        self.assertEqual(recommendation["missingPatches"], [])
+        self.assertIn("November 2026", recommendation["latestRelease"])
+
+    def test_newer_installed_spb_overrides_stale_catalog_without_false_warning(self):
+        recommendation = build_fmw_patch_recommendation(
+            {
+                "patches": [{
+                    "patchId": "40999999",
+                    "description": "IDM STACK PATCH BUNDLE 14.1.2.1.261210",
+                    "appliedOn": "2026-12-15",
+                }],
+                "versions": [{"key": "Oracle Fusion Middleware", "value": "14.1.2.1.0"}],
+            },
+            {"products": {"oig": True}},
+            "/opt/oracle/IAM14c",
+        )
+
+        self.assertEqual(recommendation["status"], "latest")
+        self.assertEqual(recommendation["latestPatchId"], "40999999")
+        self.assertEqual(recommendation["missingPatches"], [])
 
     def test_duplicate_category_updates_are_shown_once(self):
         recommendation = build_fmw_patch_recommendation(
@@ -131,7 +178,7 @@ class PatchClassificationTests(unittest.TestCase):
 
         recommended = [row for row in recommendation["comparisonRows"] if row["recommendationStatus"] == "recommended"]
         self.assertEqual(len(recommended), 1)
-        self.assertIn("40058371", recommended[0]["recommendation"])
+        self.assertIn("40205408", recommended[0]["recommendation"])
         self.assertEqual(recommendation["comparisonRows"][1]["recommendation"], "-")
 
     def test_standalone_oud_uses_bundle_patch_even_if_profile_enables_weblogic(self):
@@ -173,7 +220,7 @@ class PatchClassificationTests(unittest.TestCase):
         )
 
         self.assertEqual(scope, "component")
-        self.assertEqual(recommendation["latestPatchId"], "40131601")
+        self.assertEqual(recommendation["latestPatchId"], "40229393")
         self.assertTrue(recommendation["stackPatchBundleApplicable"])
 
     def test_standalone_oid_uses_oid_bundle_patch(self):

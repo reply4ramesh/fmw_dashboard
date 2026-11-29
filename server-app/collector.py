@@ -2502,8 +2502,8 @@ DEFAULT_FMW_PATCH_BASELINES = {
     "12c": {
         "family": "12c",
         "version": "12.2.1.4.0",
-        "latestRelease": "October 2026 12.2.1.4.261008 SPB",
-        "latestPatch": _patch_row("IDM STACK PATCH BUNDLE 12.2.1.4.261008", "40131601", ALL_IDM_COMPONENTS, ["39990616"]),
+        "latestRelease": "November 2026 12.2.1.4.261026 SPB",
+        "latestPatch": _patch_row("IDM STACK PATCH BUNDLE 12.2.1.4.261026", "40229393", ALL_IDM_COMPONENTS, ["40131601", "39990616"]),
         "patches": [
             _patch_row("MERGE REQUEST ON TOP OF 12.2.1.4.0 FOR BUGS 39465265 39301239", "39726402", ALL_IDM_COMPONENTS),
             _patch_row("OIM 12CPS3 UPGRADE STUCK AT SCHEMAREADINESSQUERIES QUERYINDEXNAMES", "32999272", ALL_IDM_COMPONENTS),
@@ -2541,8 +2541,8 @@ DEFAULT_FMW_PATCH_BASELINES = {
     "14c": {
         "family": "14c",
         "version": "14.1.2.1",
-        "latestRelease": "October 2026 14.1.2.1.261008 SPB",
-        "latestPatch": _patch_row("IDM STACK PATCH BUNDLE 14.1.2.1.261008", "40131416", ALL_IDM_COMPONENTS, ["39983554"]),
+        "latestRelease": "November 2026 14.1.2.1.261112 SPB",
+        "latestPatch": _patch_row("IDM STACK PATCH BUNDLE 14.1.2.1.261112", "40292916", ALL_IDM_COMPONENTS, ["40131416", "39983554"]),
         "patches": [
             _patch_row("MERGE REQUEST ON TOP OF 14.1.2.0.0 FOR BUGS 39458344 39301239", "39726399", ALL_IDM_COMPONENTS),
             _patch_row("Unable to Retrieve Request Details by REST Client With End User - Error occurred in routing slip default/DefaultOperationalApproval!5.0/ApprovalTask with message: null.", "37512243", ["OIG"]),
@@ -2787,6 +2787,13 @@ def patch_version_tokens(description):
     return tokens
 
 
+def patch_release_rank(item):
+    if patch_category((item or {}).get("description")) != "SPB":
+        return 0
+    tokens = re.findall(r"(?<!\d)(2[4-9]\d{4})(?!\d)", str((item or {}).get("description") or ""))
+    return max([int(token) for token in tokens] or [0])
+
+
 def baseline_items_for_components(baseline, components):
     relevant = []
     seen = set()
@@ -2888,6 +2895,20 @@ def build_fmw_patch_recommendation(opatch, environment, oracle_home, components=
         installed_ids.update(patch_item_numbers(item))
     latest_patch = required[0] if product_bundle_only and required else baseline["latestPatch"]
     latest_release = latest_patch.get("description") if product_bundle_only else baseline["latestRelease"]
+    if not product_bundle_only:
+        catalog_rank = patch_release_rank(latest_patch)
+        installed_spbs = [item for item in patches if patch_release_rank(item)]
+        installed_spbs.sort(key=patch_release_rank, reverse=True)
+        if installed_spbs and patch_release_rank(installed_spbs[0]) > catalog_rank:
+            latest_patch = dict(installed_spbs[0])
+            latest_patch["patchId"] = str(latest_patch.get("patchId") or "").strip()
+            latest_patch["applicability"] = list(components)
+            latest_patch["supersedes"] = []
+            latest_release = str(latest_patch.get("description") or "Newer installed Stack Patch Bundle")
+            if required:
+                required[0] = latest_patch
+            else:
+                required = [latest_patch]
     component_label = "/".join(components) or "directory"
     if not installed_ids:
         latest_missing = dict(latest_patch)
