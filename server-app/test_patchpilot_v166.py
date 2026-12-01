@@ -411,6 +411,18 @@ This text must not become an action.
         self.assertNotIn("rollback", rendered_actions.lower())
         self.assertNotIn("disclaimer", rendered_actions.lower())
 
+    def test_verified_rollback_skips_forward_postinstall_and_allows_restart(self):
+        javascript = (APP_ROOT / "patchpilot" / "assets" / "app.js").read_text(encoding="utf-8")
+
+        self.assertIn('if (id === "postinstall") return state.postinstallDone || state.rollbackDone;', javascript)
+        self.assertIn('!state.patchApplied && !state.rollbackDone', javascript)
+        self.assertIn('!state.postinstallDone && !state.rollbackDone', javascript)
+        self.assertIn('Forward post-installation is not required', javascript)
+        self.assertIn('Continue to Start and restore the stopped services.', javascript)
+        self.assertIn('state.postinstallConfirmed = false;', javascript)
+        self.assertIn('state.completed.delete("postinstall");', javascript)
+        self.assertIn('state.completed.delete("restart");', javascript)
+
     def test_inactive_cleanup_rechecks_until_each_ru_chain_meets_retention(self):
         server = app.patchpilot_server
         request = {

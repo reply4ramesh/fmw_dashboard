@@ -1916,7 +1916,7 @@ function canContinue() {
   if (id === "spbInactive") return spbInactiveEarlyComplete();
   if (id === "spbDowntime") return state.spbDowntimeDone;
   if (id === "apply") return state.patchApplied || state.rollbackDone;
-  if (id === "postinstall") return state.postinstallDone;
+  if (id === "postinstall") return state.postinstallDone || state.rollbackDone;
   if (id === "restart") return state.restartDone;
   if (id === "spbPoststart") return state.spbPoststartDone;
   return true;
@@ -1984,9 +1984,9 @@ function stepActionBlockReason(stepId = currentStep().id) {
   if (stepId === "apply" && isBatchNapply() && state.form.batchSelection === "ids" && !String(state.form.batchPatchIds || "").trim()) return "Enter the patch IDs to apply with OPatch napply.";
   if (stepId === "apply" && isBatchNapply() && state.form.batchSelection === "file" && !String(state.form.patchListFile || "").trim()) return "Enter the server-side patch-list file for OPatch napply.";
   if (stepId === "postinstall" && isStackPatchBundle() && !state.spbDowntimeDone) return "Run SPBAT Downtime before confirming pre-start cleanup.";
-  if (stepId === "postinstall" && !isStackPatchBundle() && !state.patchApplied) return "Apply the patch before running postinstall.";
+  if (stepId === "postinstall" && !isStackPatchBundle() && !state.patchApplied && !state.rollbackDone) return "Apply the patch before running postinstall.";
   if (stepId === "restart" && isStackPatchBundle() && !state.postinstallDone) return "Complete the tmp/cache cleanup before starting services.";
-  if (stepId === "restart" && !isStackPatchBundle() && !state.postinstallDone) return "Complete postinstall before starting services.";
+  if (stepId === "restart" && !isStackPatchBundle() && !state.postinstallDone && !state.rollbackDone) return "Complete postinstall before starting services.";
   if (stepId === "spbPoststart" && !state.restartDone) return "Start services before running SPBAT PostStart.";
   return "";
 }
@@ -2019,10 +2019,13 @@ function renderControls() {
   dom.backButton.disabled = state.activeStep === 0 || state.running;
   const isReportStep = active.id === "report";
   const reportBuilt = Boolean(state.report);
+  const rollbackSkipsPostinstall = active.id === "postinstall" && state.rollbackDone && !isStackPatchBundle();
   dom.nextButton.disabled = state.running || (!isReportStep && (!canContinue() || state.activeStep === steps.length - 1)) || (isReportStep && !reportBuilt);
   dom.nextButton.textContent = isReportStep ? "Start Another Patch" : state.activeStep === steps.length - 2 ? "Finish" : "Continue";
-  dom.secondaryActionButton.disabled = state.running || Boolean(actionBlockReason) || opatchAlreadySatisfied || completedReadOnly;
-  dom.secondaryActionButton.title = completedReadOnly
+  dom.secondaryActionButton.disabled = state.running || Boolean(actionBlockReason) || opatchAlreadySatisfied || completedReadOnly || rollbackSkipsPostinstall;
+  dom.secondaryActionButton.title = rollbackSkipsPostinstall
+    ? "Forward post-installation is not applicable after a verified rollback. Continue to Start."
+    : completedReadOnly
     ? "This step is complete. Review its result or continue; completed commands are not rerun from the result view."
     : opatchAlreadySatisfied
       ? "Current OPatch already meets the README minimum. Continue to the next step."
@@ -2342,7 +2345,7 @@ function renderAnalysis(analysis) {
     ` : ""}
     <h3>Postinstall Notes</h3>
     ${analysis.postinstallExplicitNone ? `
-      <div class="review-box is-pass readme-warning">
+      <div class="review-box is-good readme-warning">
         <strong>No post-installation action required</strong>
         <p>The README explicitly states NONE for Post-Installation Instructions.</p>
       </div>
@@ -3692,6 +3695,22 @@ function renderPostinstallStep() {
       </label>
       ${renderSpbCleanupResultCards()}
       ${state.spbCleanupOutput ? `<pre class="oig-log-preview cleanup-output">${escapeHtml(state.spbCleanupOutput.slice(-16000))}</pre>` : ""}
+    `;
+  }
+  if (state.rollbackDone) {
+    return `
+      <div class="step-heading">
+        <p class="page-breadcrumb">Rollback Recovery</p>
+        <h2>Rollback Verified</h2>
+      </div>
+      <div class="review-box is-good">
+        <strong>Forward post-installation is not required</strong>
+        <p>OPatch inventory confirms patch ${escapeHtml((state.rollbackResult && state.rollbackResult.patchId) || rollbackPatchId() || "the selected patch")} is no longer installed. Continue to Start and restore the stopped services.</p>
+      </div>
+      <div class="detail-grid">
+        <div><span>Rollback status</span><strong>Verified</strong></div>
+        <div><span>Inventory verified</span><strong>${state.rollbackResult && state.rollbackResult.inventoryVerified ? "Yes" : "No"}</strong></div>
+      </div>
     `;
   }
   return `
@@ -7545,8 +7564,15 @@ async function rollbackPatch(reason = "manual") {
         if (rollback.status === "succeeded" && rollback.inventoryVerified) {
           state.rollbackDone = true;
           state.patchApplied = false;
+          state.postinstallConfirmed = false;
+          state.postinstallDone = false;
+          state.restartDone = false;
           state.failed.delete("apply");
+          state.failed.delete("postinstall");
+          state.failed.delete("restart");
           state.completed.add("apply");
+          state.completed.delete("postinstall");
+          state.completed.delete("restart");
           state.progress = 0;
           setStatus("Rollback verified", "good");
           if (rollback.alreadyRolledBack) {
