@@ -627,14 +627,20 @@ function extractLineMatches(text, patterns) {
     .slice(0, 8);
 }
 
-function isSectionHeading(line) {
-  return /^\s*Section\s+\d+(?:\.\d+)?\.?\s+/i.test(line);
+function isSectionHeading(lines, index) {
+  const line = String(lines[index] || "").trim();
+  if (!line || /[,\"]/.test(line)) return false;
+  const knownHeading = /^(?:(?:Section\s+)?\d+(?:\.\d+)*[.:]?\s+)(?:Zero\s+Downtime\s+Patching|Prerequisites?|Pre\s*[- ]?\s*Installation\s+Instructions?|Installation\s+Instructions?|Post\s*[- ]?\s*Installation\s+Instructions?|De\s*[- ]?\s*Installation\s+Instructions?|Post\s+De\s*[- ]?\s*Installation\s+Instructions?|Bugs?\s+Fixed\s+by\s+This\s+Patch|Known\s+Issues?|Documentation)(?:\s+Instructions?)?\s*$/i.test(line);
+  if (!knownHeading) return false;
+  if (/^Section\s+\d/i.test(line)) return true;
+  const nextLine = String(lines[index + 1] || "").trim();
+  return /^[-=]{3,}$/.test(nextLine);
 }
 
 function extractReadmeSection(text, headingPatterns) {
   const lines = String(text || "").split(/\r?\n/);
   const starts = lines
-    .map((line, index) => headingPatterns.some((pattern) => pattern.test(line)) ? index : -1)
+    .map((line, index) => isSectionHeading(lines, index) && headingPatterns.some((pattern) => pattern.test(line)) ? index : -1)
     .filter((index) => index >= 0);
   if (!starts.length) return "";
   let firstCandidate = "";
@@ -642,8 +648,7 @@ function extractReadmeSection(text, headingPatterns) {
   for (const start of starts) {
     let end = lines.length;
     for (let index = start + 1; index < lines.length; index += 1) {
-      const line = lines[index];
-      if (isSectionHeading(line) || /^\s*(?:De[-\s]?installation|Rollback)\s+Instructions/i.test(line)) {
+      if (isSectionHeading(lines, index)) {
         end = index;
         break;
       }
@@ -718,6 +723,7 @@ function analyzeReadme(text) {
   const detectedMethod = selectedPatchMethod();
   const opatchMatch =
     text.match(/minimum\s+opatch\s+version\s*:?\s*([0-9]+(?:\.[0-9]+)+)/i) ||
+    text.match(/opatch\s+([0-9]+(?:\.[0-9]+)+)\s+is\s+required/i) ||
     text.match(/opatch\s+(?:version\s+)?(?:must\s+be|should\s+be|requires|required|required version|min(?:imum)?)\s*:?\s*([0-9]+(?:\.[0-9]+)+)/i) ||
     text.match(/opatch[^0-9]{0,40}([0-9]+(?:\.[0-9]+){2,})/i);
 
@@ -729,21 +735,27 @@ function analyzeReadme(text) {
   const stopSteps = extractLineMatches(text, [/stop/i, /shut\s*down/i, /shutdown/i]);
   const installationHeadingPattern = /^\s*(?:(?:Section\s+)?\d+(?:\.\d+)*\.?\s+)?Installation\s+Instructions/i;
   const installationSection = extractReadmeSection(text, [installationHeadingPattern]);
-  const installationSteps = splitInstructionBlocks(installationSection, installationHeadingPattern);
+  const installationBlocks = splitInstructionBlocks(installationSection, installationHeadingPattern);
+  const installationNotes = installationBlocks.filter((step) => /^\s*(?:NOTE|IMPORTANT|WARNING)\s*:?/i.test(step));
+  const installationSteps = installationBlocks.filter((step) => !/^\s*(?:NOTE|IMPORTANT|WARNING)\s*:?/i.test(step));
   const installationManualSteps = installationSteps.map(installationNeedsManualAction);
   const opatchApplyIndex = installationSteps.findIndex((step) => /\bopatch\s+(?:apply|napply)\b/i.test(step));
   const beforeApplySteps = opatchApplyIndex >= 0 ? installationSteps.slice(0, opatchApplyIndex) : installationSteps;
   const preinstallSteps = beforeApplySteps.filter(installationNeedsManualAction);
   const postinstallHeadingPattern = /^\s*(?:(?:Section\s+)?\d+(?:\.\d+)*\.?\s+)?Post\s*[- ]?\s*Installation\s+Instructions/i;
   const postinstallSection = extractReadmeSection(text, [postinstallHeadingPattern]);
-  const postinstallSteps = splitInstructionBlocks(postinstallSection, postinstallHeadingPattern);
+  const postinstallBody = cleanSectionBody(postinstallSection, postinstallHeadingPattern);
+  const postinstallExplicitNone = /^(?:NONE|N\/?A|NOT\s+APPLICABLE)\.?$/i.test(postinstallBody.trim());
+  const postinstallSteps = postinstallExplicitNone ? [] : splitInstructionBlocks(postinstallSection, postinstallHeadingPattern);
   const startSteps = extractLineMatches(text, [/start/i, /restart/i, /validate/i, /health/i]);
   const spbatSteps = extractLineMatches(text, [/spbat/i, /spabt/i, /stack\s+patch/i, /downtime/i, /prestop/i, /inactive\s+patch/i, /deleteinactivepatches/i, /RETAIN_INACTIVE_PATCHES/i]);
   const inactivePatchCleanupRecommended = /Removing\s+Inactive\s+Patches|deleteinactivepatches|RETAIN_INACTIVE_PATCHES/i.test(text);
   const javaPrereqRecommended = /minimum\s+java|minimum\s+.*JDK|JDK\/JRE|Java\s+SE/i.test(text);
   const opatchHeapRecommended = /OPATCH_JRE_MEMORY_OPTIONS|Setting\s+Heap\s+size\s+for\s+OPatch|default\s+Heap\s+size/i.test(text);
   const oigSteps = detectedMethod === "spbat" && isOigOrOimHome() ? oigPostinstallSteps() : [];
-  const effectivePostinstallSteps = postinstallSteps.length || oigSteps.length
+  const effectivePostinstallSteps = postinstallExplicitNone
+    ? []
+    : postinstallSteps.length || oigSteps.length
     ? uniqueValues([...postinstallSteps, ...oigSteps])
     : ["No explicit postinstall section found. Manual README review is required before production execution."];
 
@@ -755,11 +767,13 @@ function analyzeReadme(text) {
     backupTargets: backupTargets.length ? backupTargets : ["ORACLE_HOME", "DOMAIN_HOME"],
     installationSection,
     installationSteps,
+    installationNotes,
     installationManualSteps,
     preinstallSteps,
     preinstallRequiresManual: preinstallSteps.length > 0,
     stopSteps: stopSteps.length ? stopSteps : ["Stop all WebLogic servers and Node Manager before applying this patch."],
     postinstallSection,
+    postinstallExplicitNone,
     postinstallSteps: effectivePostinstallSteps,
     postinstallManualSteps: effectivePostinstallSteps.map(postinstallNeedsManualAction),
     postinstallRequiresManual: effectivePostinstallSteps.some(postinstallNeedsManualAction),
@@ -2319,15 +2333,27 @@ function renderAnalysis(analysis) {
         </div>
       ` : ""}
       ${renderInstructionCards(analysis.installationSteps, analysis.installationManualSteps, "Install")}
+      ${analysis.installationNotes.length ? `
+        <div class="review-box is-info readme-warning">
+          <strong>Additional README notes</strong>
+          <p>${analysis.installationNotes.length} explanatory note${analysis.installationNotes.length === 1 ? "" : "s"} remain available in the source README. PatchPilot keeps them separate from executable installation actions.</p>
+        </div>
+      ` : ""}
     ` : ""}
     <h3>Postinstall Notes</h3>
+    ${analysis.postinstallExplicitNone ? `
+      <div class="review-box is-pass readme-warning">
+        <strong>No post-installation action required</strong>
+        <p>The README explicitly states NONE for Post-Installation Instructions.</p>
+      </div>
+    ` : ""}
     ${analysis.postinstallRequiresManual ? `
       <div class="review-box is-warning readme-warning">
         <strong>Manual postinstall action required</strong>
         <p>PatchPilot found postinstall steps that require credentials or product-specific operator action. These must be completed or explicitly confirmed before continuing.</p>
       </div>
     ` : ""}
-    ${renderInstructionCards(analysis.postinstallSteps, analysis.postinstallManualSteps, "Postinstall")}
+    ${analysis.postinstallExplicitNone ? "" : renderInstructionCards(analysis.postinstallSteps, analysis.postinstallManualSteps, "Postinstall")}
   `;
 }
 

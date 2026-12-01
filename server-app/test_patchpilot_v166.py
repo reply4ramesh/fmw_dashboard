@@ -1,7 +1,9 @@
 import contextlib
 import io
 import importlib.util
+import json
 import pathlib
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -338,6 +340,76 @@ OPatch succeeded.
         self.assertIn("state.readmeAnalysis.preinstallRequiresManual && !state.preinstallDone", javascript)
         self.assertIn("preinstall: confirmPreinstall", javascript)
         self.assertIn("PatchPilot does not request, save, or use the OIG schema password", javascript)
+
+    def test_one_off_readme_parser_respects_real_section_boundaries(self):
+        javascript = (APP_ROOT / "patchpilot" / "assets" / "app.js").read_text(encoding="utf-8")
+        parser_source = javascript.split("function extractLineMatches", 1)[1].split("function suggestedSpbTypes", 1)[0]
+        parser_source = "function extractLineMatches" + parser_source
+        readme = """This document includes:
+Section 4, \"Installation Instructions\"
+Section 5, \"Post-Installation Instructions\"
+Section 6, \"Deinstallation Instructions\"
+
+2 Prerequisites
+----------------
+For version 12.2.1.3 or newer, OPatch 13.9.4 is required.
+
+4 Installation Instructions
+---------------------------
+1. Unzip the patch.
+$ unzip patch.zip
+
+2. Change to the patch directory.
+$ cd PATCH_TOP/36602018
+
+3. Run OPatch to apply the patch.
+$ opatch apply
+
+Note:
+Stop and contact Oracle Support when a merge patch is required.
+
+5 Post-Installation Instructions
+---------------------------------
+NONE
+
+6 Deinstallation Instructions
+------------------------------
+1. Run OPatch to deinstall the patch.
+$ opatch rollback -id 36602018
+
+7 Post Deinstallation Instructions
+-----------------------------------
+Restart all servers.
+
+8 Bugs Fixed by This Patch
+--------------------------
+36602018: Sample bug text
+
+DISCLAIMER:
+This text must not become an action.
+"""
+        node_script = "\n".join([
+            'function detectedReadmePatchMethod() { return "opatch"; }',
+            'function selectedPatchMethod() { return "opatch"; }',
+            parser_source,
+            f"const result = analyzeReadme({json.dumps(readme)});",
+            "console.log(JSON.stringify({minimumOpatch: result.minimumOpatch, installationSteps: result.installationSteps, installationNotes: result.installationNotes, postinstallSteps: result.postinstallSteps, postinstallExplicitNone: result.postinstallExplicitNone}));",
+        ])
+        completed = subprocess.run(
+            ["node", "-e", node_script],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        parsed = json.loads(completed.stdout)
+
+        self.assertEqual("13.9.4", parsed["minimumOpatch"])
+        self.assertEqual(3, len(parsed["installationSteps"]))
+        self.assertTrue(parsed["postinstallExplicitNone"])
+        self.assertEqual([], parsed["postinstallSteps"])
+        rendered_actions = "\n".join(parsed["installationSteps"] + parsed["installationNotes"])
+        self.assertNotIn("rollback", rendered_actions.lower())
+        self.assertNotIn("disclaimer", rendered_actions.lower())
 
     def test_inactive_cleanup_rechecks_until_each_ru_chain_meets_retention(self):
         server = app.patchpilot_server
