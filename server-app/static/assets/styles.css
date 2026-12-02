@@ -1422,6 +1422,44 @@ textarea {
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78);
 }
 
+.comparison-target-grid {
+    margin-top: 14px;
+}
+
+.comparison-filter {
+    margin: 14px 0;
+}
+
+.comparison-table th,
+.comparison-table td {
+    min-width: 180px;
+}
+
+.comparison-table th:first-child,
+.comparison-table td:first-child {
+    min-width: 260px;
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: #fff;
+}
+
+.comparison-table td small {
+    display: block;
+    margin-top: 4px;
+    color: var(--ink-muted);
+    font-weight: 400;
+}
+
+.comparison-table td.is-different {
+    background: #fff4ec;
+    color: var(--danger);
+}
+
+.comparison-table td.is-match {
+    background: #f2f8f2;
+}
+
 table {
     width: 100%;
     border-collapse: separate;

@@ -23,7 +23,7 @@ const OUD_METRIC_GROUPS=[{id:"runtime",label:"Runtime Details"},{id:"backends",l
 const DEFAULT_OID_METRIC_GROUPS=["opatch","certificates","configset","schema","catalogs"];
 const OID_METRIC_GROUPS=[{id:"opatch",label:"OPatch"},{id:"certificates",label:"Certificates"},{id:"configset",label:"OID Instance Info"},{id:"system",label:"System Information"},{id:"schema",label:"Schema"},{id:"passwordPolicies",label:"Password Policies"},{id:"externalPlugins",label:"External Authentication Plugins"},{id:"catalogs",label:"Indexed Attributes"},{id:"monitor",label:"cn=monitor Categories"},{id:"workQueue",label:"Work Queue"},{id:"clientConnections",label:"Client Connections"},{id:"version",label:"Version"},{id:"dipProfiles",label:"DIP Profiles"},{id:"defaultSubscriber",label:"Default Subscriber"},{id:"orclaci",label:"orclaci"},{id:"replicationConfig",label:"Replication Configset"}];
 const STORAGE_KEYS={version:"iam-monitoring.uiVersion",activeContext:"iam-monitoring.activeContext",activeSection:"iam-monitoring.activeSection",activeProductTab:"iam-monitoring.activeProductTab",lastEnvironmentId:"iam-monitoring.lastEnvironmentId",navGroups:"iam-monitoring.navGroups"};
-const UI_STATE_VERSION="2026-11-30-rollback-recovery-v202";
+const UI_STATE_VERSION="2026-12-01-configuration-comparison-v203";
 const MESSAGE_AUTO_DISMISS_MS=5000;
 const state={appShell:null,admin:null,notifications:null,dashboard:null,activeContext:"administration",activeSection:"admin-environments",activeProductTab:"oud",activeWeblogicProductTab:"weblogic",activeOidProductTab:"oracleHome",activeWeblogicOracleHomeNode:"node1",activeClusterServerMetricsNode:"node1",lastEnvironmentId:null,navGroups:{overview:true,infrastructure:true,applications:true,logs:true},collectorRefreshEnvironmentId:null,collectorRefreshDeadline:0,upgradeRefreshDeadline:0,updateCheck:null,isCheckingUpdates:false,isRefreshing:false,editingEnvironmentId:null,editingRecipientId:null,environmentModalOpen:false,message:null,isLoading:false,loadedWeblogicMetricGroups:DEFAULT_WEBLOGIC_METRIC_GROUPS.slice(),loadedOaaMetricGroups:DEFAULT_OAA_METRIC_GROUPS.slice(),loadedOudMetricGroups:DEFAULT_OUD_METRIC_GROUPS.slice(),loadedOidMetricGroups:DEFAULT_OID_METRIC_GROUPS.slice(),oaaPropertySearchTerm:"",selectedOudInstanceNames:[],oudInstanceSelectionTouched:false,logScope:{environmentId:"",profiles:[],activeProfileId:"",activeGroupId:"",files:[],selectedFile:"",logText:"",isLoading:false,isReading:false,error:"",viewMode:"tail",tailLines:500,filterText:"",filterLevel:"all",filterLogger:"",analysisOnlyProblems:false,fileFilter:""}};
 let collectorRefreshTimer=0;
@@ -2644,5 +2644,67 @@ document.addEventListener("submit",async function(event){const form=event.target
 // recipient form. Capture its submit by attribute before the legacy delegated
 // handler can miss it and allow a browser GET navigation.
 document.addEventListener("submit",function(event){const form=event.target;if(!form||!form.getAttribute||form.getAttribute("id")!=="recipient-form")return;event.preventDefault();event.stopImmediatePropagation();saveRecipient(form).catch(function(error){setMessage(error.message,"error");});},true);
+
+// Version 203: compare product and infrastructure configuration across profiles and cluster hosts.
+state.comparisonTargets=[];
+state.comparisonResult=null;
+state.comparisonLoading=false;
+state.comparisonCategory="product";
+state.comparisonDifferencesOnly=true;
+state.comparisonSettings={automaticEnabled:false,baselineId:"",targetIds:[]};
+
+async function loadComparisonTargetsV203(runSaved){
+state.comparisonLoading=true;render();
+try{
+const payload=await fetchJson("/api/admin/comparisons/targets");
+state.comparisonTargets=coerceList(payload.targets);
+state.comparisonSettings=Object.assign({automaticEnabled:false,baselineId:"",targetIds:[]},payload.settings||{});
+if(runSaved&&state.comparisonSettings.automaticEnabled&&state.comparisonSettings.baselineId&&coerceList(state.comparisonSettings.targetIds).length)await runConfigurationComparisonV203(state.comparisonSettings.baselineId,state.comparisonSettings.targetIds);
+}catch(error){setMessage(error.message,"error");}finally{state.comparisonLoading=false;render();}
+}
+
+async function runConfigurationComparisonV203(baselineId,targetIds){
+state.comparisonLoading=true;render();
+try{state.comparisonResult=await fetchJson("/api/admin/comparisons/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({baselineId:baselineId,targetIds:targetIds})});}
+catch(error){setMessage(error.message,"error");state.comparisonResult=null;}
+finally{state.comparisonLoading=false;render();}
+}
+
+function comparisonTargetOptionV203(item,selected){return`<option value="${escapeHtml(item.id)}" ${item.id===selected?"selected":""}>${escapeHtml(item.name)}${item.host?` · ${escapeHtml(item.host)}`:""}</option>`;}
+function comparisonStatusV203(row){return row.status==="match"?renderStatusPill("healthy","Match"):renderStatusPill("warning","Different");}
+function renderComparisonResultsV203(){
+const result=state.comparisonResult;if(!result)return renderEmptyPanel("No comparison run yet","Select a baseline and one or more profiles or cluster nodes, then run the comparison.");
+const section=(result.sections||{})[state.comparisonCategory]||{rows:[],differences:0,matches:0};
+const rows=coerceList(section.rows).filter(function(row){return !state.comparisonDifferencesOnly||row.status==="different";});
+const targets=coerceList(result.targets);
+return`<div class="content-stack"><section class="panel"><div class="panel-header"><div><h3 class="panel-title">Comparison Results</h3><p class="panel-copy">Baseline: ${escapeHtml((result.baseline||{}).name||"-")} · ${escapeHtml(result.source||"latest snapshots")}</p></div><div class="segmented-control"><button class="button ${state.comparisonCategory==="product"?"is-primary":"is-quiet"}" type="button" data-comparison-category="product">Product</button><button class="button ${state.comparisonCategory==="infrastructure"?"is-primary":"is-quiet"}" type="button" data-comparison-category="infrastructure">Infrastructure</button></div></div>${renderSummaryTiles([{label:"Differences",value:section.differences||0,copy:"Values that differ from the baseline."},{label:"Matches",value:section.matches||0,copy:"Values consistent across selected targets."},{label:"Compared Targets",value:result.targetCount||0,copy:"Profiles or cluster nodes compared."}])}<label class="check-row comparison-filter"><input type="checkbox" data-comparison-differences-only ${state.comparisonDifferencesOnly?"checked":""}><span>Show differences only</span></label>${rows.length?`<div class="table-wrap comparison-table"><table><thead><tr><th>Setting</th><th>Status</th><th>${escapeHtml((result.baseline||{}).name||"Baseline")}</th>${targets.map(function(target){return`<th>${escapeHtml(target.name)}</th>`;}).join("")}</tr></thead><tbody>${rows.map(function(row){const values={};coerceList(row.targets).forEach(function(item){values[item.targetId]=item;});return`<tr class="${row.status==="different"?"comparison-different":"comparison-match"}"><td><strong>${escapeHtml(row.label||row.path)}</strong><small>${escapeHtml(row.path)}</small></td><td>${comparisonStatusV203(row)}</td><td><code>${escapeHtml(row.baseline)}</code></td>${targets.map(function(target){const value=values[target.id]||{};return`<td class="${value.match?"is-match":"is-different"}"><code>${escapeHtml(value.value||"Not reported")}</code></td>`;}).join("")}</tr>`;}).join("")}</tbody></table></div>`:renderEmptyPanel("No differences found","The selected targets match the baseline for the current category and filter.")}</section></div>`;
+}
+
+function renderConfigurationComparisonV203(){
+const targets=coerceList(state.comparisonTargets);const settings=state.comparisonSettings||{};const selected=new Set(coerceList(settings.targetIds));
+if(state.comparisonLoading&&!targets.length)return renderEmptyPanel("Loading comparison targets","Reading saved profiles and latest collector snapshots.");
+return`<div class="content-stack"><section class="panel"><div class="panel-header"><div><h3 class="panel-title">Configuration Comparison</h3><p class="panel-copy">Compare a known-good baseline with one or more environment profiles or discovered cluster hosts.</p></div></div><form class="form" data-configuration-comparison-form><div class="form-grid"><div class="field"><label>Baseline</label><select name="baselineId" required><option value="">Select baseline...</option>${targets.map(function(item){return comparisonTargetOptionV203(item,settings.baselineId);}).join("")}</select></div></div><div class="metric-choice-grid comparison-target-grid">${targets.map(function(item){return`<label class="checkbox-field metric-choice"><input name="comparisonTargetId" type="checkbox" value="${escapeHtml(item.id)}" ${selected.has(item.id)?"checked":""}><span><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(item.kind==="clusterNode"?"Cluster host":"Environment profile")}${item.host?` · ${escapeHtml(item.host)}`:""}</small></span></label>`;}).join("")}</div><div class="alert-card is-info"><strong>Safe, snapshot-based comparison</strong><p>No additional commands run on production. Credentials are excluded; results use saved profile settings and the latest normal collector snapshots.</p></div><div class="modal-footer"><button class="button is-primary" type="submit">Run Comparison</button></div></form></section><section class="panel"><div class="panel-header"><div><h3 class="panel-title">After Patching or Upgrade</h3><p class="panel-copy">Save this group so the comparison always uses the newest snapshots produced by the existing collector schedules.</p></div></div><form class="form" data-comparison-schedule-form><label class="check-row"><input name="automaticEnabled" type="checkbox" ${settings.automaticEnabled?"checked":""}><span>Automatically refresh this saved comparison after normal collections</span></label><div class="table-note">Run Jobs Now after patching for an immediate post-change snapshot, or let each profile's existing schedule collect it. Opening this page then evaluates the latest data.</div><div class="modal-footer"><button class="button" type="submit">Save Comparison Group</button></div></form></section>${renderComparisonResultsV203()}</div>`;
+}
+
+const normalizeSectionBeforeV203=normalizeSectionForContext;
+normalizeSectionForContext=function(context,section){if(context==="administration"&&section==="admin-comparisons")return section;return normalizeSectionBeforeV203(context,section);};
+const renderSidebarBeforeV203=renderSidebar;
+renderSidebar=function(){renderSidebarBeforeV203();if(state.appMode!=="patchpilot"&&isAdministrationContext())refs.sidebarNav.insertAdjacentHTML("beforeend",`<button class="nav-item ${state.activeSection==="admin-comparisons"?"is-active":""}" type="button" data-section="admin-comparisons"><span class="nav-item-label">Configuration Comparison</span><span class="nav-item-copy">Compare product and infrastructure settings across profiles.</span></button>`);};
+const currentPageMetaBeforeV203=currentPageMeta;
+currentPageMeta=function(){if(state.appMode!=="patchpilot"&&isAdministrationContext()&&state.activeSection==="admin-comparisons")return{breadcrumb:"Administration / Configuration Comparison",title:"Configuration Comparison",copy:"Find configuration drift across environment profiles and cluster hosts.",status:renderStatusPill("configured","Administration"),generatedAt:"Latest collector snapshots",badges:renderBadge(`${state.comparisonTargets.length} targets`,"neutral")};return currentPageMetaBeforeV203();};
+const renderPageContentBeforeV203=renderPageContent;
+renderPageContent=function(){if(state.appMode!=="patchpilot"&&isAdministrationContext()&&state.activeSection==="admin-comparisons")return renderConfigurationComparisonV203();return renderPageContentBeforeV203();};
+const loadAllDataBeforeV203=loadAllData;
+loadAllData=async function(forceDashboard){await loadAllDataBeforeV203(forceDashboard);if(state.appMode!=="patchpilot"&&isAdministrationContext()&&state.activeSection==="admin-comparisons")await loadComparisonTargetsV203(true);};
+
+document.addEventListener("click",function(event){
+if(event.target.closest("[data-section='admin-comparisons']"))setTimeout(function(){loadComparisonTargetsV203(true);},0);
+const category=event.target.closest("[data-comparison-category]");if(category){state.comparisonCategory=category.getAttribute("data-comparison-category");render();return;}
+const filter=event.target.closest("[data-comparison-differences-only]");if(filter){state.comparisonDifferencesOnly=filter.checked;render();}
+},true);
+document.addEventListener("submit",async function(event){
+const compareForm=event.target.closest("[data-configuration-comparison-form]");if(compareForm){event.preventDefault();const baselineId=compareForm.elements.baselineId.value;const targetIds=Array.from(compareForm.querySelectorAll("input[name='comparisonTargetId']:checked")).map(function(item){return item.value;}).filter(function(id){return id!==baselineId;});state.comparisonSettings=Object.assign({},state.comparisonSettings,{baselineId:baselineId,targetIds:targetIds});await runConfigurationComparisonV203(baselineId,targetIds);return;}
+const scheduleForm=event.target.closest("[data-comparison-schedule-form]");if(scheduleForm){event.preventDefault();try{const saved=await fetchJson("/api/admin/defaults",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({comparisons:{automaticEnabled:!!scheduleForm.elements.automaticEnabled.checked,baselineId:state.comparisonSettings.baselineId||"",targetIds:coerceList(state.comparisonSettings.targetIds)}})});state.comparisonSettings=Object.assign({},saved.comparisons||{});if(state.admin&&state.admin.globalDefaults)state.admin.globalDefaults.comparisons=state.comparisonSettings;setMessage("Comparison group saved.","success");render();}catch(error){setMessage(error.message,"error");}return;}
+},true);
 
 loadStoredState();render();loadAllData(false);

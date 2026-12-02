@@ -2,6 +2,7 @@ import json
 import os
 import re
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime
 
 from config_store import coerce_bool, normalize_environment, repair_bootstrap_server_profile, serialize_environment, slugify
@@ -17,6 +18,7 @@ def _ensure_parent(path):
         os.makedirs(parent)
 
 
+@contextmanager
 def _connect(db_path):
     _ensure_parent(db_path)
     conn = sqlite3.connect(db_path)
@@ -58,7 +60,10 @@ def _connect(db_path):
         """
     )
     conn.commit()
-    return conn
+    try:
+        yield conn
+    finally:
+        conn.close()
 
 
 def _clear_inherited_paths(environment, paths):
@@ -124,6 +129,11 @@ def default_global_defaults():
         },
         "integrations": {
             "patchPilotUrl": str(os.environ.get("IAM_MONITORING_PATCHPILOT_URL") or "").strip(),
+        },
+        "comparisons": {
+            "automaticEnabled": False,
+            "baselineId": "",
+            "targetIds": [],
         },
     }
 
@@ -193,6 +203,10 @@ def save_global_defaults(db_path, payload):
     if patch_pilot_url and not re.match(r"^https?://", patch_pilot_url, re.I):
         raise ValueError("PatchPilot URL must start with http:// or https://.")
     integrations["patchPilotUrl"] = patch_pilot_url.rstrip("/") + "/" if patch_pilot_url else ""
+    comparisons = normalized.get("comparisons") or {}
+    comparisons["automaticEnabled"] = coerce_bool(comparisons.get("automaticEnabled"), False)
+    comparisons["baselineId"] = str(comparisons.get("baselineId") or "").strip()
+    comparisons["targetIds"] = [str(item).strip() for item in comparisons.get("targetIds") or [] if str(item).strip()]
     with _connect(db_path) as conn:
         conn.execute(
             "INSERT OR REPLACE INTO global_settings(setting_key, payload_json, updated_at) VALUES ('connection_defaults', ?, ?)",

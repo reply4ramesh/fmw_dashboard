@@ -43,6 +43,7 @@ from config_store import (
     load_config,
     normalize_ssh_profile_payload,
 )
+from configuration_comparison import build_comparison, comparison_targets
 from environment_registry import (
     delete_patch_connection,
     delete_environment,
@@ -1366,6 +1367,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/admin/defaults":
             return self.send_json(200, get_global_defaults(DB_PATH, include_secret=False))
 
+        if path == "/api/admin/comparisons/targets":
+            return self.handle_comparison_targets()
+
         if path == "/api/patch-connections":
             environment_id = str((query.get("environmentId") or [""])[0]).strip()
             return self.send_json(200, {"connections": list_patch_connections(DB_PATH, environment_id or None)})
@@ -1431,6 +1435,9 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/admin/environments":
             return self.handle_create_environment()
+
+        if path == "/api/admin/comparisons/run":
+            return self.handle_run_comparison()
 
         if path == "/api/patch-connections":
             return self.handle_save_patch_connection()
@@ -1697,6 +1704,37 @@ class Handler(BaseHTTPRequestHandler):
                 "globalDefaults": get_global_defaults(DB_PATH, include_secret=False),
             }
             self.send_json(200, payload)
+        except Exception as exc:
+            self.send_json(500, {"error": str(exc)})
+
+    def _comparison_context(self):
+        environments = list_environments(DB_PATH, include_secret=False)
+        snapshots = {str(item.get("id") or ""): load_environment_snapshot(DB_PATH, item.get("id")) or {} for item in environments}
+        return environments, snapshots
+
+    def handle_comparison_targets(self):
+        try:
+            environments, snapshots = self._comparison_context()
+            self.send_json(200, {
+                "targets": comparison_targets(environments, snapshots),
+                "settings": (get_global_defaults(DB_PATH, include_secret=False).get("comparisons") or {}),
+            })
+        except Exception as exc:
+            self.send_json(500, {"error": str(exc)})
+
+    def handle_run_comparison(self):
+        try:
+            payload = parse_json_body(self)
+            environments, snapshots = self._comparison_context()
+            result = build_comparison(
+                environments,
+                snapshots,
+                str(payload.get("baselineId") or ""),
+                [str(item) for item in payload.get("targetIds") or []],
+            )
+            self.send_json(200, result)
+        except ValueError as exc:
+            self.send_json(400, {"error": str(exc)})
         except Exception as exc:
             self.send_json(500, {"error": str(exc)})
 
