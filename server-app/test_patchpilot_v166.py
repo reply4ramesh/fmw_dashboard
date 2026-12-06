@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 
 APP_ROOT = pathlib.Path(__file__).resolve().parent
@@ -18,6 +19,48 @@ SPEC.loader.exec_module(app)
 
 
 class PatchPilotV166Tests(unittest.TestCase):
+    def test_services_up_scan_reads_full_java_commands_and_scopes_mixed_homes(self):
+        server = app.patchpilot_server
+        script = server.build_verify_shutdown_script({
+            "mode": "servicesUp",
+            "oracleHome": "/opt/oracle/Dir12c",
+            "domainHome": "/opt/oracle/Domains/Directory",
+            "product": "OUD",
+            "label": "Directory services",
+            "expectedServices": [],
+        })
+        process_output = "\n".join([
+            "910001 1 /usr/java/jdk/bin/java -server " + ("-Xmx1024m " * 12) +
+            "-cp /opt/oracle/Dir12c/wlserver/server/lib/weblogic-launcher.jar "
+            "-Dweblogic.Name=AdminServer -Dweblogic.RootDirectory=/opt/oracle/Domains/Directory weblogic.Server",
+            "910002 1 /usr/java/jdk/bin/java -server " + ("-Dsample=value " * 12) +
+            "-Dweblogic.RootDirectory=/opt/oracle/Domains/Directory "
+            "-Dweblogic.home=/opt/oracle/Dir12c/wlserver/server weblogic.NodeManager",
+            "910003 1 /usr/java/jdk/bin/java -server -Xmx1028m "
+            "org.opends.server.core.DirectoryServer --configClass org.opends.server.extensions.ConfigFileHandler "
+            "--configFile /opt/oracle/Instances/oudinst_1/OUD/config/config.ldif",
+            "910004 1 /usr/java/jdk/bin/java -server -cp /opt/oracle/IAM12c/wlserver/server/lib/weblogic-launcher.jar "
+            "-Dweblogic.Name=AdminServer -Dweblogic.RootDirectory=/opt/oracle/Domains/Identity weblogic.Server",
+        ]).encode("utf-8")
+        calls = []
+
+        def fake_check_output(command, **kwargs):
+            calls.append(command)
+            return process_output
+
+        output = io.StringIO()
+        with unittest.mock.patch("subprocess.check_output", side_effect=fake_check_output):
+            with contextlib.redirect_stdout(output):
+                exec(compile(script, "<patchpilot-services-up-test>", "exec"), {})
+
+        payload = server.parse_discovery_output(output.getvalue())
+        services = {(item["category"], item["service"]) for item in payload["running"]}
+        self.assertEqual(["ps", "-eww", "-o", "pid=,ppid=,args="], calls[0])
+        self.assertIn(("WebLogic Server", "AdminServer"), services, payload)
+        self.assertTrue(any(category == "Node Manager" for category, _service in services))
+        self.assertTrue(any(category == "Oracle Unified Directory" for category, _service in services))
+        self.assertEqual(3, len(services))
+
     def test_opatch_upgrade_remote_script_supports_python_without_shutil_which(self):
         script = app.patchpilot_server.build_opatch_upgrade_script({
             "oracleHome": "/opt/oracle/IAM14c",

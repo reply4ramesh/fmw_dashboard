@@ -705,6 +705,7 @@ def build_verify_shutdown_script(target):
     script = r'''
 import json
 import os
+import posixpath
 import re
 import subprocess
 
@@ -729,13 +730,13 @@ paths = [
     ("DOMAIN_HOME", clean(target.get("domainHome"))),
     ("INSTANCE_HOME", clean(target.get("instanceHome"))),
 ]
-paths = [(scope, os.path.normpath(path)) for scope, path in paths if path]
+paths = [(scope, posixpath.normpath(path)) for scope, path in paths if path]
 
 
 def path_in_command(command, path):
     if not path:
         return False
-    normalized = os.path.normpath(path).rstrip(os.sep)
+    normalized = posixpath.normpath(path).rstrip("/")
     if not normalized:
         return False
     for match in re.finditer(re.escape(normalized), command):
@@ -821,7 +822,7 @@ def is_patching_utility_process(command):
 def basename(scope_name):
     for scope, path in paths:
         if scope == scope_name and path:
-            return os.path.basename(path.rstrip(os.sep))
+            return posixpath.basename(path.rstrip("/"))
     return ""
 
 
@@ -898,7 +899,7 @@ def infer_service(command, scopes):
             "category": "Oracle HTTP Server",
             "shutdownHint": "$DOMAIN_HOME/bin/stopComponent.sh %s" % (ohs_component or "<ohs_component>"),
         }
-    if "directoryserver" in command or "org.opends" in lower or "start-ds" in lower:
+    if "directoryserver" in lower or "org.opends" in lower or "start-ds" in lower:
         instance = basename("INSTANCE_HOME") or basename("ORACLE_HOME") or "instance"
         return {
             "service": "OUD %s" % instance,
@@ -932,7 +933,9 @@ parent_pid = os.getppid()
 running = {}
 
 try:
-    output = subprocess.check_output(["ps", "-eo", "pid=,ppid=,args="], stderr=subprocess.STDOUT, timeout=10).decode("utf-8", "replace")
+    # Request unlimited-width command lines. A normal `ps -eo ... args=` can
+    # truncate long Java commands before ORACLE_HOME or DOMAIN_HOME appears.
+    output = subprocess.check_output(["ps", "-eww", "-o", "pid=,ppid=,args="], stderr=subprocess.STDOUT, timeout=10).decode("utf-8", "replace")
 except Exception as error:
     payload = {"status": "error", "error": str(error), "pathsChecked": paths, "running": []}
 else:
@@ -951,7 +954,7 @@ else:
         if pid in (current_pid, parent_pid) or ppid in (current_pid, parent_pid):
             continue
         command = parts[2]
-        if "ps -eo" in command or "PATCHSCOPE_JSON" in command:
+        if re.search(r"\bps\s+-e(?:ww)?\b", command) or "PATCHSCOPE_JSON" in command:
             continue
         if is_patching_utility_process(command):
             continue
