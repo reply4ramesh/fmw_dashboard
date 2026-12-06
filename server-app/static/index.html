@@ -6,7 +6,7 @@
     <title>FMW Operations Console</title>
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=4u">
     <link rel="shortcut icon" href="/assets/favicon.svg?v=4u">
-    <link rel="stylesheet" href="/assets/styles.css?v=206">
+    <link rel="stylesheet" href="/assets/styles.css?v=207">
 </head>
 <body>
     <div class="app-shell">
@@ -24,6 +24,13 @@
 
             <div class="topbar-context">
                 <div class="topbar-update">
+                    <div class="attention-center">
+                        <button id="attention-center-button" class="attention-center-button" type="button" aria-expanded="false" aria-controls="attention-center-panel">
+                            <span>Attention</span>
+                            <span id="attention-center-count" class="attention-center-count">0</span>
+                        </button>
+                        <div id="attention-center-panel" class="attention-center-panel hidden" role="dialog" aria-label="Profiles needing attention"></div>
+                    </div>
                     <button id="refresh-dashboard-button" class="topbar-update-button" type="button" data-refresh-dashboard>Refresh</button>
                     <button id="check-updates-button" class="topbar-update-button" type="button" data-check-updates>Check For Updates</button>
                     <span id="update-check-status" class="topbar-update-status">Version loading</span>
@@ -89,6 +96,6 @@
         </section>
     </div>
 
-    <script src="/assets/app.js?v=206"></script>
+    <script src="/assets/app.js?v=207"></script>
 </body>
 </html>

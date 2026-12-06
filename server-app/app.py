@@ -77,6 +77,7 @@ from notification_store import (
     save_notification_settings,
     delete_notification_recipient,
 )
+from notification_alerts import build_attention_center
 from support_store import (
     get_update_proxy_settings,
     save_update_proxy_settings,
@@ -650,8 +651,15 @@ class DashboardCache(object):
         if monitoring_error:
             monitoring["collectorError"] = monitoring_error
 
+        environment_records = list_environments(DB_PATH, include_secret=False)
+        snapshots = {}
         environments = []
-        for environment in list_environments(DB_PATH, include_secret=False):
+        for environment in environment_records:
+            environment_id = str(environment.get("id") or "")
+            snapshot = load_environment_snapshot(DB_PATH, environment.get("id")) or {}
+            snapshot = dict(snapshot)
+            snapshot["job"] = read_job_status(DB_PATH, environment.get("id"))
+            snapshots[environment_id] = snapshot
             snapshot_overview = environment_overview_from_snapshot(DB_PATH, environment)
             environments.append(snapshot_overview or build_configured_environment_overview(environment))
 
@@ -661,6 +669,7 @@ class DashboardCache(object):
             "generatedAtLocal": time.strftime("%A, %B %d %Y %H:%M:%S %Z"),
             "monitoringServer": monitoring,
             "environments": environments,
+            "attention": build_attention_center(environment_records, snapshots, get_notification_settings(DB_PATH)),
             "operations": config.get("operations") or {},
             "help": build_help_details(),
         }

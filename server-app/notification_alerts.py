@@ -165,6 +165,103 @@ def build_dashboard_alert_events(dashboard, settings=None):
     return [event for event in events if event.get("title")]
 
 
+def _attention_settings(settings):
+    settings = dict(settings or {})
+    settings["eventTypes"] = {
+        "environmentStatus": False,
+        "serverUnreachable": True,
+        "applicationHealth": True,
+        "cpu": True,
+        "memory": True,
+        "disk": True,
+        "stuckThreads": True,
+        "hoggingThreads": True,
+        "weblogicState": True,
+    }
+    return settings
+
+
+def _certificate_alert_events(product_metrics):
+    events = []
+    seen = set()
+    for product, metrics in (product_metrics or {}).items():
+        if not isinstance(metrics, dict):
+            continue
+        for row in metrics.get("certificates") or []:
+            if not isinstance(row, dict):
+                continue
+            status = str(row.get("status") or "").strip().lower()
+            if status not in ("expired", "critical", "warning"):
+                continue
+            name = row.get("name") or row.get("alias") or row.get("endpoint") or row.get("host") or "Certificate"
+            expires_at = row.get("expiresAt") or row.get("notAfter") or "unknown"
+            days = row.get("daysRemaining")
+            key = (str(product), str(name), str(expires_at))
+            if key in seen:
+                continue
+            seen.add(key)
+            severity = "critical" if status in ("expired", "critical") else "warning"
+            if days is not None:
+                detail = "Expires {0}; {1} day(s) remaining.".format(expires_at, days)
+            else:
+                detail = "Certificate status is {0}; expiry {1}.".format(status, expires_at)
+            event = _event("certificate", severity, "{0} certificate: {1}".format(str(product).upper(), name), detail)
+            event["product"] = str(product).lower()
+            events.append(event)
+    return events
+
+
+def build_attention_center(environments, snapshots, settings=None):
+    settings = _attention_settings(settings)
+    snapshots = snapshots or {}
+    alerts = []
+    for environment in environments or []:
+        environment_id = str(environment.get("id") or "")
+        dashboard = snapshots.get(environment_id) or {}
+        environment_alerts = build_dashboard_alert_events(dashboard, settings)
+        environment_alerts.extend(_certificate_alert_events(dashboard.get("productMetrics") or {}))
+
+        collector_error = str(dashboard.get("collectorError") or "").strip()
+        job = dashboard.get("job") or {}
+        if not collector_error and str(job.get("status") or "").lower() == "failed":
+            collector_error = str(job.get("error") or job.get("message") or "The latest collector run failed.")
+        if collector_error:
+            environment_alerts.append(_event("collectorFailure", "critical", "Collector failed", collector_error))
+
+        if not environment_alerts:
+            overall = str(dashboard.get("status") or "").lower()
+            if overall in ("warning", "critical", "down"):
+                severity = "critical" if overall in ("critical", "down") else "warning"
+                environment_alerts.append(_event("environmentStatus", severity, "Environment status", "Environment is {0}.".format(overall)))
+
+        deduplicated = []
+        seen = set()
+        for event in environment_alerts:
+            key = (event.get("eventType"), event.get("severity"), event.get("title"), event.get("detail"))
+            if key in seen:
+                continue
+            seen.add(key)
+            item = dict(event)
+            item["environmentId"] = environment_id
+            item["environmentName"] = environment.get("name") or environment_id or "Environment"
+            item["generatedAt"] = dashboard.get("generatedAt") or ""
+            deduplicated.append(item)
+        alerts.extend(deduplicated)
+
+    alerts.sort(key=lambda item: (-_severity_rank(item.get("severity")), str(item.get("environmentName") or "").lower(), str(item.get("title") or "").lower()))
+    critical = sum(1 for item in alerts if _severity_rank(item.get("severity")) >= 2)
+    warning = sum(1 for item in alerts if str(item.get("severity") or "").lower() == "warning")
+    return {
+        "alerts": alerts,
+        "summary": {
+            "total": len(alerts),
+            "critical": critical,
+            "warning": warning,
+            "profiles": len({item.get("environmentId") for item in alerts}),
+        },
+    }
+
+
 def _recipient_matches(recipient, severity):
     if not recipient.get("enabled", True):
         return False
