@@ -2476,6 +2476,7 @@ import re
 import shutil
 import shlex
 import subprocess
+import sys
 import time
 import zipfile
 
@@ -2506,6 +2507,17 @@ def unique(items):
             seen.add(item)
             result.append(item)
     return result
+
+
+def find_executable(name):
+    for directory in str(os.environ.get("PATH") or "").split(os.pathsep):
+        directory = directory.strip().strip('"')
+        if not directory:
+            continue
+        candidate = os.path.join(directory, name)
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return ""
 
 
 def candidate_paths():
@@ -2638,7 +2650,7 @@ for candidate in unique([source_path] + candidates):
 java_home = os.environ.get("JAVA_HOME", "")
 java = os.path.join(java_home, "bin", "java") if java_home else ""
 if not java or not os.path.isfile(java):
-    java = shutil.which("java") or ""
+    java = find_executable("java")
 if not java:
     raise RuntimeError("Java was not found on the target host. Set JAVA_HOME or make java available in PATH.")
 

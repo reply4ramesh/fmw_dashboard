@@ -18,6 +18,19 @@ SPEC.loader.exec_module(app)
 
 
 class PatchPilotV166Tests(unittest.TestCase):
+    def test_opatch_upgrade_remote_script_supports_python_without_shutil_which(self):
+        script = app.patchpilot_server.build_opatch_upgrade_script({
+            "oracleHome": "/opt/oracle/IAM14c",
+            "patchPath": "/stage/IDM_SPB",
+            "opatchPath": "/stage/IDM_SPB/tools/opatch/generic/p28186730_1394213_Generic.zip",
+        })
+
+        self.assertIn("import sys", script)
+        self.assertIn("def find_executable(name):", script)
+        self.assertIn('java = find_executable("java")', script)
+        self.assertNotIn('shutil.which("java")', script)
+        compile(script, "<patchpilot-opatch-upgrade>", "exec")
+
     def test_spb_bundle_is_resolved_from_parent_or_bundle_directory(self):
         server = app.patchpilot_server
         with tempfile.TemporaryDirectory() as temp_dir:
