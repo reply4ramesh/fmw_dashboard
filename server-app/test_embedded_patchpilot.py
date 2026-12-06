@@ -158,6 +158,7 @@ class EmbeddedPatchPilotTests(unittest.TestCase):
         def fake_run_ssh(profile, script, timeout=None):
             captured["profile"] = profile
             captured["script"] = script
+            captured["timeout"] = timeout
             return (
                 '__PATCHSCOPE_JSON_START__\n'
                 '{"sshOk": true, "host": "fmw.example.com", "user": "oracle", '
@@ -190,6 +191,7 @@ class EmbeddedPatchPilotTests(unittest.TestCase):
         self.assertEqual("customer_ssh", captured["profile"]["user"])
         self.assertEqual("oracle", captured["profile"]["runAsUser"])
         self.assertNotIn("secret", captured["script"])
+        self.assertEqual(app.patchpilot_server.SSH_TEST_TIMEOUT, captured["timeout"])
 
 
 if __name__ == "__main__":

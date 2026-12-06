@@ -434,17 +434,30 @@ function logCommandTail(text, label = "OPatch log") {
   }
 }
 
-async function postJson(url, payload) {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload)
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok || !data.ok) {
-    throw new Error(data.error || `Request failed with HTTP ${response.status}`);
+async function postJson(url, payload, options = {}) {
+  const timeoutMs = Number(options.timeoutMs) || 0;
+  const controller = timeoutMs > 0 ? new AbortController() : null;
+  const timeoutId = controller ? window.setTimeout(() => controller.abort(), timeoutMs) : 0;
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: controller ? controller.signal : undefined
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok) {
+      throw new Error(data.error || `Request failed with HTTP ${response.status}`);
+    }
+    return data;
+  } catch (error) {
+    if (error && error.name === "AbortError") {
+      throw new Error(options.timeoutMessage || `Request timed out after ${Math.round(timeoutMs / 1000)} seconds.`);
+    }
+    throw error;
+  } finally {
+    if (timeoutId) window.clearTimeout(timeoutId);
   }
-  return data;
 }
 
 function connectionPayload() {
@@ -5149,14 +5162,31 @@ async function runStepAction() {
 
 async function testSsh() {
   setBusy(true, "Testing SSH");
+  const startedAt = Date.now();
+  let progressTimer = 0;
   state.connectionResult = {
     tone: "info",
     title: "Testing SSH connection",
     message: `Checking ${state.form.user}@${state.form.host}:${state.form.port}, execution as ${state.form.runAsUser || state.form.user}, and validating ${state.form.patchPath}.`
   };
   render();
+  progressTimer = window.setInterval(() => {
+    const elapsed = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+    const phase = elapsed < 10
+      ? "Opening the SSH session and authenticating."
+      : "The target is still responding. SSH authentication and the remote patch-directory scan are still in progress.";
+    state.connectionResult = {
+      tone: "info",
+      title: `Testing SSH connection - ${elapsed}s elapsed`,
+      message: `${phase} The test stops automatically after 60 seconds.`
+    };
+    render();
+  }, 1000);
   try {
-    const result = await postJson("api/ssh/test", connectionPayload());
+    const result = await postJson("api/ssh/test", connectionPayload(), {
+      timeoutMs: 65000,
+      timeoutMessage: "SSH and patch-directory validation did not finish within 60 seconds. Check DNS, port 22, credentials, sudo access, and the size of the supplied patch directory."
+    });
     const validation = result.validation || {};
     const patchPath = validation.patchPath || {};
     const suppliedPatchPath = state.form.patchPath;
@@ -5170,7 +5200,8 @@ async function testSsh() {
       ...(resolvedBundlePath ? [{ label: "Resolved SPB bundle", value: resolvedBundlePath, mono: true }] : []),
       ...(patchPath.spbatScript ? [{ label: "SPBAT script", value: patchPath.spbatScript, mono: true }] : []),
       { label: "Directory check", value: patchPath.ok ? "Exists, readable, and searchable" : (patchPath.message || "Failed") },
-      { label: "README check", value: patchPath.readmePath ? patchPath.readmePath : "Not found", mono: Boolean(patchPath.readmePath) }
+      { label: "README check", value: patchPath.readmePath ? patchPath.readmePath : "Not found", mono: Boolean(patchPath.readmePath) },
+      { label: "Validation time", value: `${result.validationSeconds ?? Math.round((Date.now() - startedAt) / 1000)} seconds` }
     ];
     if (!patchPath.ok) {
       state.connected = false;
@@ -5216,6 +5247,7 @@ async function testSsh() {
     };
     log(error.message, "error");
   } finally {
+    if (progressTimer) window.clearInterval(progressTimer);
     setBusy(false);
     render();
   }

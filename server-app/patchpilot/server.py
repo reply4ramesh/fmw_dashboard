@@ -29,9 +29,10 @@ ROOT = Path(__file__).resolve().parent
 HOST = os.environ.get("PATCHSCOPE_HOST", "127.0.0.1")
 PORT = int(os.environ.get("PATCHSCOPE_PORT", "4128"))
 KNOWN_HOSTS = str(ROOT / "known_hosts")
-SSH_CONNECT_TIMEOUT = int(os.environ.get("PATCHSCOPE_SSH_CONNECT_TIMEOUT", "90"))
+SSH_CONNECT_TIMEOUT = int(os.environ.get("PATCHSCOPE_SSH_CONNECT_TIMEOUT", "15"))
 SSH_TIMEOUT_GRACE = int(os.environ.get("PATCHSCOPE_SSH_TIMEOUT_GRACE", "30"))
-SSH_QUICK_TIMEOUT = max(SSH_CONNECT_TIMEOUT + SSH_TIMEOUT_GRACE, 120)
+SSH_QUICK_TIMEOUT = max(SSH_CONNECT_TIMEOUT + SSH_TIMEOUT_GRACE, 60)
+SSH_TEST_TIMEOUT = int(os.environ.get("PATCHSCOPE_SSH_TEST_TIMEOUT", "60"))
 SPB_INACTIVE_CHECK_TIMEOUT = int(os.environ.get("PATCHSCOPE_SPB_INACTIVE_CHECK_TIMEOUT", "3600"))
 SPB_INACTIVE_CLEANUP_TIMEOUT = int(os.environ.get("PATCHSCOPE_SPB_INACTIVE_CLEANUP_TIMEOUT", "10800"))
 SPB_INACTIVE_PROCESS_WAIT_TIMEOUT = int(os.environ.get("PATCHSCOPE_SPB_INACTIVE_PROCESS_WAIT_TIMEOUT", "900"))
@@ -7390,9 +7391,15 @@ class PatchScopeHandler(http.server.SimpleHTTPRequestHandler):
                 return
             profile = ssh_profile(body)
             if self.path == "/api/ssh/test":
-                output = run_ssh(profile, remote_python_command(build_ssh_test_script(body)), timeout=ssh_timeout(20))
+                started_at = time.time()
+                output = run_ssh(profile, remote_python_command(build_ssh_test_script(body)), timeout=SSH_TEST_TIMEOUT)
                 payload = parse_discovery_output(output)
-                send_json(self, 200, {"ok": True, "validation": payload, "output": output})
+                send_json(self, 200, {
+                    "ok": True,
+                    "validation": payload,
+                    "validationSeconds": round(time.time() - started_at, 1),
+                    "output": output,
+                })
                 return
             if self.path == "/api/discover-homes":
                 output = run_ssh(profile, remote_python_command(DISCOVER_SCRIPT), timeout=ssh_timeout(45))
