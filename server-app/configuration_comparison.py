@@ -55,6 +55,7 @@ def _safe_profile(environment):
         "oud": environment.get("oud") or {},
         "oid": environment.get("oid") or {},
         "soa": environment.get("soa") or {},
+        "ohs": environment.get("ohs") or {},
         "oaa": environment.get("oaa") or {},
     }
 

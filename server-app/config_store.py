@@ -33,8 +33,8 @@ DEFAULT_OAA_PROPERTY_NAMES = [
     "bharosa.uio.default.challenge.type.enum.ChallengeEmail.fromAddress",
 ]
 
-VALID_ENVIRONMENT_TYPES = ("oam", "oig", "oid", "oud", "oaa", "soa", "weblogic")
-PRODUCT_KEYS = ("oam", "oud", "oig", "oid", "oaa", "soa", "weblogic")
+VALID_ENVIRONMENT_TYPES = ("oam", "oig", "oid", "oud", "oaa", "soa", "ohs", "weblogic")
+PRODUCT_KEYS = ("oam", "oud", "oig", "oid", "oaa", "soa", "ohs", "weblogic")
 WEBLOGIC_REQUIRED_PRODUCTS = ("oam", "oig", "soa")
 
 
@@ -312,6 +312,8 @@ def products_for_environment_type(value):
         return product_flags(oaa=True)
     if text == "soa":
         return apply_product_dependencies(product_flags(soa=True))
+    if text == "ohs":
+        return product_flags(ohs=True)
     if text == "weblogic":
         return product_flags(weblogic=True)
     return product_flags()
@@ -416,6 +418,8 @@ def default_process_matchers(products):
         matchers.extend(["AdminServer", "weblogic"])
     if products.get("oam"):
         matchers.extend(["oam", "ohs"])
+    if products.get("ohs"):
+        matchers.extend(["ohs", "httpd"])
     if products.get("oud"):
         matchers.extend(["oud"])
     if products.get("oig"):
@@ -618,6 +622,12 @@ def default_environment(name=None, host=None):
             "domainHome": "",
             "checks": [],
         },
+        "ohs": {
+            "oracleHome": "",
+            "domainHome": "",
+            "componentName": "",
+            "checks": [],
+        },
         "collection": {
             "enabled": True,
             "scheduleMinutes": schedule_minutes,
@@ -722,11 +732,13 @@ def normalize_environment(payload, existing=None):
     oig_payload = payload.get("oig") or {}
     oaa_payload = payload.get("oaa") or {}
     soa_payload = payload.get("soa") or {}
+    ohs_payload = payload.get("ohs") or {}
     weblogic_payload = payload.get("weblogic") or {}
     existing_oam = existing.get("oam") or {}
     existing_oig = existing.get("oig") or {}
     existing_oaa = existing.get("oaa") or {}
     existing_soa = existing.get("soa") or {}
+    existing_ohs = existing.get("ohs") or {}
     existing_weblogic = existing.get("weblogic") or {}
     operations_payload = payload.get("operations") or {}
     existing_oud = existing.get("oud") or {}
@@ -1153,6 +1165,29 @@ def normalize_environment(payload, existing=None):
             ).strip(),
             "checks": normalize_checks(
                 soa_payload.get("checks") if "checks" in soa_payload else existing_soa.get("checks"),
+                [],
+            ),
+        },
+        "ohs": {
+            "oracleHome": str(
+                ohs_payload.get("oracleHome")
+                or existing_ohs.get("oracleHome")
+                or base["ohs"].get("oracleHome")
+                or ""
+            ).strip(),
+            "domainHome": str(
+                ohs_payload.get("domainHome")
+                or existing_ohs.get("domainHome")
+                or base["ohs"].get("domainHome")
+                or ""
+            ).strip(),
+            "componentName": str(
+                ohs_payload.get("componentName")
+                or existing_ohs.get("componentName")
+                or ""
+            ).strip(),
+            "checks": normalize_checks(
+                ohs_payload.get("checks") if "checks" in ohs_payload else existing_ohs.get("checks"),
                 [],
             ),
         },
@@ -1601,6 +1636,7 @@ def serialize_environment(environment, include_sensitive=False):
             "serverNames": deep_copy(weblogic.get("serverNames") or []),
         },
         "oam": deep_copy(environment.get("oam") or {}),
+        "ohs": deep_copy(environment.get("ohs") or {}),
         "collection": deep_copy(environment.get("collection") or {}),
         "bootstrap": deep_copy(environment.get("bootstrap") or {}),
         "oud": {

@@ -9911,6 +9911,125 @@ def get_oig_metrics(target, environment, app_checks, weblogic_metrics=None, opat
     }
 
 
+OHS_IMPORTANT_DIRECTIVES = {
+    "listen", "listenbacklog", "serverlimit", "startservers", "threadlimit",
+    "threadsperchild", "maxrequestworkers", "maxconnectionsperchild",
+    "minsparethreads", "maxsparethreads", "timeout", "keepalive",
+    "maxkeepaliverequests", "keepalivetimeout", "loadmodule", "include",
+    "includeoptional", "serverroot", "documentroot", "servername",
+    "user", "group", "sslengine", "sslprotocol", "sslciphersuite",
+    "sslwallet", "weblogiccluster", "weblogichost", "weblogicport",
+    "dynamicserverlist", "errorpage", "wltempdir", "pathtrim",
+    "pathprepend", "excludePathormimetype".lower(), "matchexpression",
+}
+
+
+def parse_ohs_configuration(files):
+    rows = []
+    sections = []
+    for item in files or []:
+        path = str(item.get("path") or "")
+        section = "global"
+        for raw_line in str(item.get("content") or "").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if path.lower().endswith(".properties"):
+                property_match = re.match(r"([^=\s]+)\s*=\s*(.*)$", line)
+                if property_match and "mpm" in property_match.group(1).lower():
+                    rows.append({"name": property_match.group(1), "value": property_match.group(2).strip(), "section": "Node Manager", "source": path})
+                continue
+            section_match = re.match(r"<\s*([^/][^>]*)>", line)
+            if section_match:
+                section = section_match.group(1).strip()
+                sections.append({"source": path, "section": section})
+                continue
+            if re.match(r"<\s*/", line):
+                section = "global"
+                continue
+            match = re.match(r"([A-Za-z][A-Za-z0-9]*)\s+(.+)$", line)
+            if not match:
+                continue
+            name, value = match.group(1), match.group(2).strip()
+            if name.lower() not in OHS_IMPORTANT_DIRECTIVES:
+                continue
+            rows.append({"name": name, "value": value, "section": section, "source": path})
+    return {"directives": rows, "sections": sections}
+
+
+def get_ohs_metrics(target, environment, progress=None):
+    settings = environment.get("ohs") or {}
+    oracle_home = str(settings.get("oracleHome") or "").strip().rstrip("/")
+    domain_home = str(settings.get("domainHome") or "").strip().rstrip("/")
+    component_name = str(settings.get("componentName") or "").strip()
+    if not oracle_home or not domain_home:
+        return {
+            "error": "OHS collection requires ORACLE_HOME and DOMAIN_HOME.",
+            "components": [], "files": [], "directives": [], "processes": [],
+            "listeners": [], "opatch": {"patches": []},
+        }
+
+    if callable(progress):
+        progress("Collecting OHS components, configuration, processes, listeners, and OPatch inventory over SSH.")
+    component_root = domain_home + "/config/fmwconfig/components/OHS"
+    requested = component_root + "/" + component_name if component_name else ""
+    command = (
+        "OH={oh}; DH={dh}; ROOT={root}; REQUESTED={requested}; "
+        "printf 'OHS_VERSION_BEGIN\\n'; "
+        "if [ -x \"$OH/ohs/bin/httpd\" ]; then \"$OH/ohs/bin/httpd\" -v 2>&1; "
+        "elif [ -x \"$OH/Apache/Apache/bin/httpd\" ]; then \"$OH/Apache/Apache/bin/httpd\" -v 2>&1; fi; "
+        "printf 'OHS_VERSION_END\\nOHS_COMPONENTS_BEGIN\\n'; "
+        "if [ -n \"$REQUESTED\" ] && [ -d \"$REQUESTED\" ]; then printf '%s\\n' \"$REQUESTED\"; "
+        "elif [ -d \"$ROOT\" ]; then find \"$ROOT\" -mindepth 1 -maxdepth 1 -type d -print | sort; fi; "
+        "printf 'OHS_COMPONENTS_END\\nOHS_PROCESSES_BEGIN\\n'; "
+        "ps -ef 2>/dev/null | grep -E '[o]hs|[h]ttpd' || true; "
+        "printf 'OHS_PROCESSES_END\\nOHS_LISTENERS_BEGIN\\n'; "
+        "(ss -lntp 2>/dev/null || netstat -lntp 2>/dev/null || true) | grep -E 'httpd|ohs' || true; "
+        "printf 'OHS_LISTENERS_END\\nOHS_WLS_PLUGIN_ENABLED_BEGIN\\n'; "
+        "if [ -f \"$DH/config/config.xml\" ]; then grep -i '<weblogic-plugin-enabled>' \"$DH/config/config.xml\" 2>/dev/null | sed -E 's/.*<weblogic-plugin-enabled>([^<]+).*/\\1/' | head -20; fi; "
+        "printf 'OHS_WLS_PLUGIN_ENABLED_END\\n'; "
+        "roots=\"$ROOT\"; [ -n \"$REQUESTED\" ] && [ -d \"$REQUESTED\" ] && roots=\"$REQUESTED\"; "
+        "if [ -d \"$roots\" ]; then find \"$roots\" -maxdepth 3 -type f "
+        "\\( -name 'httpd.conf' -o -name 'ssl.conf' -o -name 'mod_wl_ohs.conf' -o -name '*.properties' \\) -print | sort | head -60 | "
+        "while IFS= read -r f; do printf 'OHS_FILE_BEGIN=%s\\n' \"$f\"; sed -n '1,2500p' \"$f\" 2>/dev/null; printf 'OHS_FILE_END\\n'; done; fi"
+    ).format(
+        oh=shlex.quote(oracle_home), dh=shlex.quote(domain_home),
+        root=shlex.quote(component_root), requested=shlex.quote(requested),
+    )
+    result = run_target(dict(target or {}), command, timeout=None)
+    output = str(result.get("output") or "")
+
+    def block(name):
+        match = re.search(r"{0}_BEGIN\n(.*?){0}_END".format(name), output, re.S)
+        return match.group(1).strip() if match else ""
+
+    files = []
+    for match in re.finditer(r"OHS_FILE_BEGIN=(.*?)\n(.*?)OHS_FILE_END", output, re.S):
+        files.append({"path": match.group(1).strip(), "content": match.group(2).strip()})
+    parsed = parse_ohs_configuration(files)
+    components = [row.strip() for row in block("OHS_COMPONENTS").splitlines() if row.strip()]
+    processes = [row.strip() for row in block("OHS_PROCESSES").splitlines() if row.strip()]
+    listeners = [row.strip() for row in block("OHS_LISTENERS").splitlines() if row.strip()]
+    opatch = collect_opatch_inventory(target, oracle_home, progress=progress, label="OHS")
+    return {
+        "enabled": True,
+        "oracleHome": oracle_home,
+        "domainHome": domain_home,
+        "componentName": component_name,
+        "components": [{"name": os.path.basename(path), "path": path} for path in components],
+        "version": block("OHS_VERSION"),
+        "processes": processes,
+        "processCount": len(processes),
+        "listeners": listeners,
+        "webLogicPluginEnabled": [row.strip() for row in block("OHS_WLS_PLUGIN_ENABLED").splitlines() if row.strip()],
+        "files": [{"path": item["path"]} for item in files],
+        "directives": parsed["directives"],
+        "sections": parsed["sections"],
+        "opatch": opatch,
+        "error": "" if result.get("exit_code") == 0 else (output or "OHS remote collection failed."),
+    }
+
+
 def get_product_metrics(target, environment, app_checks, progress=None):
     weblogic_metrics = None
     background_executor = None
@@ -9975,6 +10094,7 @@ def get_product_metrics(target, environment, app_checks, progress=None):
         "oid": None,
         "oaa": None,
         "oig": None,
+        "ohs": None,
     }
 
     def run_product_collector(product_name):
@@ -10004,6 +10124,8 @@ def get_product_metrics(target, environment, app_checks, progress=None):
                 keystore_future=keystore_future,
                 progress=progress,
             )
+        if product_name == "ohs":
+            return get_ohs_metrics(target, environment, progress=progress)
         return None
 
     error_defaults = {
@@ -10012,11 +10134,12 @@ def get_product_metrics(target, environment, app_checks, progress=None):
         "oid": {"processes": [], "ldapGroups": {}, "opatch": {"patches": []}, "certificates": []},
         "oaa": {"pods": [], "ingressResources": [], "properties": []},
         "oig": {"checks": [], "opatch": {"patches": []}, "certificates": []},
+        "ohs": {"components": [], "files": [], "directives": [], "processes": [], "listeners": [], "opatch": {"patches": []}},
     }
     product_executor = ThreadPoolExecutor(max_workers=5)
     product_futures = {}
     try:
-        for product_name in ("oam", "oud", "oid", "oaa", "oig"):
+        for product_name in ("oam", "oud", "oid", "oaa", "oig", "ohs"):
             if products.get(product_name):
                 product_futures[product_name] = product_executor.submit(run_product_collector, product_name)
         for product_name, future in product_futures.items():
@@ -10036,6 +10159,12 @@ def get_product_metrics(target, environment, app_checks, progress=None):
 def product_metrics_status(product_metrics):
     if not product_metrics:
         return "healthy"
+
+    ohs = product_metrics.get("ohs") or {}
+    if ohs.get("error") or (ohs.get("enabled") and not ohs.get("processCount")):
+        return "warning"
+    if (ohs.get("opatch") or {}).get("error"):
+        return "warning"
 
     weblogic = product_metrics.get("weblogic") or {}
     if weblogic.get("error"):
