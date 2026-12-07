@@ -43,6 +43,22 @@ def _recommendation_key(recommendation):
     )
 
 
+def _verification_state(environment, dashboard, recommendations):
+    server = dashboard.get("server") or {}
+    status = str(dashboard.get("status") or server.get("status") or "").lower()
+    if server.get("reachable") is False or status in ("down", "offline", "unreachable"):
+        return "down", "Environment is down or unreachable; its patch level could not be verified."
+    if (environment.get("collection") or {}).get("enabled") is False:
+        return "collection_disabled", "Scheduled collection is disabled; its patch level has not been verified."
+    if dashboard.get("collectorError") or server.get("error"):
+        return "collection_failed", "The latest collection failed before patch inventory could be verified."
+    if not dashboard or not dashboard.get("generatedAt"):
+        return "not_collected", "No completed collection snapshot is available yet."
+    if recommendations:
+        return "opatch_incomplete", "OPatch data was collected, but PatchPilot could not determine the patch posture."
+    return "opatch_missing", "The latest snapshot does not contain usable OPatch recommendation data."
+
+
 def build_patch_advisory(environments, snapshots):
     snapshots = snapshots or {}
     rows = []
@@ -94,6 +110,7 @@ def build_patch_advisory(environments, snapshots):
         else:
             status = "unknown"
             primary = recommendations[0] if recommendations else {}
+        verification_code, verification_message = _verification_state(environment, dashboard, recommendations)
         rows.append({
             "environmentId": environment_id,
             "environmentName": environment_name,
@@ -104,6 +121,8 @@ def build_patch_advisory(environments, snapshots):
             "patchKind": primary.get("patchKind") or "SPB/BP",
             "recommendations": recommendations,
             "generatedAt": dashboard.get("generatedAt") or "",
+            "verificationCode": "verified" if status != "unknown" else verification_code,
+            "verificationMessage": "Patch posture verified." if status != "unknown" else verification_message,
         })
 
     behind_rows = [row for row in rows if row["status"] == "behind"]
@@ -116,5 +135,6 @@ def build_patch_advisory(environments, snapshots):
         "unknownCount": len(unknown_rows),
         "environments": rows,
         "behindEnvironments": behind_rows,
+        "unknownEnvironments": unknown_rows,
         "latestLevels": list(latest_levels.values()),
     }

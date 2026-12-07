@@ -2774,13 +2774,17 @@ refs.patchAdvisoryBanner=document.getElementById("patch-advisory-banner");
 function renderPatchAdvisoryV216(){
 const advisory=((state.appShell||{}).patchAdvisory)||{};
 const behind=coerceList(advisory.behindEnvironments);
+const unknown=coerceList(advisory.unknownEnvironments);
 if(!refs.patchAdvisoryBanner)return;
-if(!behind.length){refs.patchAdvisoryBanner.classList.add("hidden");refs.patchAdvisoryBanner.innerHTML="";return;}
+if(!behind.length&&!unknown.length){refs.patchAdvisoryBanner.classList.add("hidden");refs.patchAdvisoryBanner.innerHTML="";return;}
 const levels=coerceList(advisory.latestLevels).map(function(level){const release=String(level.release||level.patchKind||"Latest SPB/BP");const patch=String(level.patchId||"");return`${release}${patch?` (Patch ${patch})`:""}`;});
 const uniqueLevels=uniqueList(levels);
-const levelText=uniqueLevels.length===1?`${uniqueLevels[0]} is available`:`New SPB/BP recommendations are available`;
+const levelText=uniqueLevels.length===1?`${uniqueLevels[0]} is available`:uniqueLevels.length?`New SPB/BP recommendations are available`:`Patch verification is incomplete`;
 const profiles=behind.map(function(row){return`<button type="button" class="patch-advisory-profile" data-patch-advisory-environment="${escapeHtml(row.environmentId||"")}" data-patch-advisory-product="${escapeHtml(row.product||"")}" title="Current: ${escapeHtml(row.currentLevel||"Not collected")} | Recommended: ${escapeHtml(row.recommendedLevel||"Not determined")}">${escapeHtml(row.environmentName||"Environment")}</button>`;}).join(", ");
-refs.patchAdvisoryBanner.innerHTML=`<span class="patch-advisory-label">Patch Advisory</span><div class="patch-advisory-viewport"><div class="patch-advisory-track"><strong>${escapeHtml(levelText)}</strong><span>${behind.length} environment${behind.length===1?" is":"s are"} behind: ${profiles}</span><span>${escapeHtml(advisory.currentCount||0)} current · ${escapeHtml(advisory.unknownCount||0)} awaiting patch data</span></div></div>`;
+const unknownProfiles=unknown.map(function(row){const code=String(row.verificationCode||"");const suffix=code==="down"?" (down)":code==="not_collected"?" (not collected)":code==="collection_failed"?" (collection failed)":code==="collection_disabled"?" (collection disabled)":"";return`<button type="button" class="patch-advisory-profile is-unknown" data-patch-advisory-environment="${escapeHtml(row.environmentId||"")}" data-patch-advisory-product="${escapeHtml(row.product||"")}" title="${escapeHtml(row.verificationMessage||"Patch level could not be verified.")}">${escapeHtml(row.environmentName||"Environment")}${escapeHtml(suffix)}</button>`;}).join(", ");
+const behindText=behind.length?`<span>${behind.length} environment${behind.length===1?" is":"s are"} behind: ${profiles}</span>`:"";
+const unknownText=unknown.length?`<span>${unknown.length} patch status unknown: ${unknownProfiles}</span>`:"";
+refs.patchAdvisoryBanner.innerHTML=`<span class="patch-advisory-label">Patch Advisory</span><div class="patch-advisory-viewport"><div class="patch-advisory-track"><strong>${escapeHtml(levelText)}</strong>${behindText}${unknownText}<span>${escapeHtml(advisory.currentCount||0)} current</span></div></div>`;
 refs.patchAdvisoryBanner.classList.remove("hidden");
 }
 

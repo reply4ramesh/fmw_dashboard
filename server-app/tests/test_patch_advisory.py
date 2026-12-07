@@ -40,6 +40,8 @@ class PatchAdvisoryTests(unittest.TestCase):
         self.assertEqual(result["behindCount"], 1)
         self.assertEqual(result["currentCount"], 1)
         self.assertEqual(result["unknownCount"], 1)
+        self.assertEqual(result["unknownEnvironments"][0]["environmentId"], "unknown")
+        self.assertEqual(result["unknownEnvironments"][0]["verificationCode"], "not_collected")
         self.assertEqual(result["behindEnvironments"][0]["environmentId"], "behind")
         self.assertIn("October Stack Patch Bundle", result["behindEnvironments"][0]["currentLevel"])
         self.assertEqual(result["behindEnvironments"][0]["recommendedLevel"], "200 - November SPB")
@@ -66,6 +68,17 @@ class PatchAdvisoryTests(unittest.TestCase):
         self.assertEqual(result["currentCount"], 0)
         self.assertEqual(result["unknownCount"], 1)
         self.assertEqual(result["environments"][0]["status"], "unknown")
+        self.assertEqual(result["environments"][0]["verificationCode"], "not_collected")
+
+    def test_down_environment_explains_that_patch_level_cannot_be_verified(self):
+        result = build_patch_advisory(
+            [{"id": "down", "name": "Down Profile"}],
+            {"down": {"generatedAt": "2026-12-07T13:00:00-0700", "status": "down", "server": {"reachable": False}, "productMetrics": {}}},
+        )
+
+        unknown = result["unknownEnvironments"][0]
+        self.assertEqual(unknown["verificationCode"], "down")
+        self.assertIn("could not be verified", unknown["verificationMessage"])
 
 
 if __name__ == "__main__":

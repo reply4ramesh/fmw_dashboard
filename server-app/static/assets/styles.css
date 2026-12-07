@@ -846,6 +846,11 @@ textarea {
     cursor: pointer;
 }
 
+.patch-advisory-profile.is-unknown {
+    color: #5b5563;
+    text-decoration-style: dotted;
+}
+
 .opatch-current-strip.is-v216 .opatch-current-card.is-posture {
     border-left: 4px solid #b54708;
 }
