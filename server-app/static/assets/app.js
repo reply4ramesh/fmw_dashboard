@@ -2768,4 +2768,49 @@ if(alertButton){const environmentId=alertButton.getAttribute("data-attention-env
 if(state.attentionOpen&&!event.target.closest(".attention-center")){state.attentionOpen=false;renderAttentionCenterV207();}
 },true);
 
+// Version 216: surface patch posture across every active profile.
+refs.patchAdvisoryBanner=document.getElementById("patch-advisory-banner");
+
+function renderPatchAdvisoryV216(){
+const advisory=((state.appShell||{}).patchAdvisory)||{};
+const behind=coerceList(advisory.behindEnvironments);
+if(!refs.patchAdvisoryBanner)return;
+if(!behind.length){refs.patchAdvisoryBanner.classList.add("hidden");refs.patchAdvisoryBanner.innerHTML="";return;}
+const levels=coerceList(advisory.latestLevels).map(function(level){const release=String(level.release||level.patchKind||"Latest SPB/BP");const patch=String(level.patchId||"");return`${release}${patch?` (Patch ${patch})`:""}`;});
+const uniqueLevels=uniqueList(levels);
+const levelText=uniqueLevels.length===1?`${uniqueLevels[0]} is available`:`New SPB/BP recommendations are available`;
+const profiles=behind.map(function(row){return`<button type="button" class="patch-advisory-profile" data-patch-advisory-environment="${escapeHtml(row.environmentId||"")}" data-patch-advisory-product="${escapeHtml(row.product||"")}" title="Current: ${escapeHtml(row.currentLevel||"Not collected")} | Recommended: ${escapeHtml(row.recommendedLevel||"Not determined")}">${escapeHtml(row.environmentName||"Environment")}</button>`;}).join(", ");
+refs.patchAdvisoryBanner.innerHTML=`<span class="patch-advisory-label">Patch Advisory</span><div class="patch-advisory-viewport"><div class="patch-advisory-track"><strong>${escapeHtml(levelText)}</strong><span>${behind.length} environment${behind.length===1?" is":"s are"} behind: ${profiles}</span><span>${escapeHtml(advisory.currentCount||0)} current · ${escapeHtml(advisory.unknownCount||0)} awaiting patch data</span></div></div>`;
+refs.patchAdvisoryBanner.classList.remove("hidden");
+}
+
+const renderBeforeV216=render;
+render=function(){renderBeforeV216();renderPatchAdvisoryV216();};
+
+const renderOpatchCurrentLevelBeforeV216=renderOpatchCurrentLevel;
+renderOpatchCurrentLevel=function(inventory,recommendation){
+const rec=recommendation||{};
+if(!rec.latestPatchId)return renderOpatchCurrentLevelBeforeV216(inventory,recommendation);
+const current=opatchCurrentLevelInfo(inventory,rec);
+const opatchVersion=opatchVersionValue(inventory,"OPatch version")||opatchVersionValue(inventory,"OPatch Installer Version")||"-";
+const recommended=`${rec.latestPatchId} - ${rec.latestRelease||"Latest SPB/BP"}`;
+const recommendationStatus=String(rec.status||"").toLowerCase();
+const tone=recommendationStatus==="latest"?"healthy":recommendationStatus==="updates_recommended"?"warning":"unknown";
+const posture=recommendationStatus==="latest"?"Current":recommendationStatus==="updates_recommended"?"Behind recommended level":"Patch status unknown";
+return`<div class="opatch-current-strip is-${tone} is-v216"><div class="opatch-current-card is-posture"><span>Patch Posture</span><strong>${escapeHtml(posture)}</strong></div><div class="opatch-current-card is-current-level"><span>${escapeHtml(current.label)}</span><strong>${escapeHtml(current.value)}</strong></div><div class="opatch-current-card is-current-opatch"><span>Current OPatch</span><strong>${escapeHtml(opatchVersion)}</strong></div><div class="opatch-current-card is-recommended-level"><span>Recommended Level</span><strong>${escapeHtml(recommended)}</strong></div></div>`;
+};
+
+document.addEventListener("click",async function(event){
+const target=event.target.closest("[data-patch-advisory-environment]");
+if(!target)return;
+const environmentId=target.getAttribute("data-patch-advisory-environment");
+const product=target.getAttribute("data-patch-advisory-product");
+await changeContext(environmentId);
+state.activeSection="env-applications";
+if(product)state.activeProductTab=normalizeProductTab(product,selectedEnvironmentRecord()||selectedEnvironmentOverview()||{});
+ensureNavGroupOpenForSection(state.activeSection);
+persistState();
+render();
+},true);
+
 loadStoredState();render();loadAllData(false);

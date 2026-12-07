@@ -785,6 +785,106 @@ textarea {
     min-height: calc(100vh - 68px);
 }
 
+.patch-advisory-banner {
+    position: sticky;
+    top: 68px;
+    z-index: 9;
+    display: flex;
+    align-items: center;
+    min-height: 42px;
+    border-bottom: 1px solid #e8b04a;
+    background: #fff8e7;
+    color: #5f3b00;
+    box-shadow: 0 3px 10px rgba(81, 52, 8, 0.1);
+    overflow: hidden;
+}
+
+.patch-advisory-label {
+    align-self: stretch;
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+    padding: 0 16px;
+    background: #8a4b08;
+    color: #ffffff;
+    font-size: 0.76rem;
+    font-weight: 800;
+    letter-spacing: 0;
+    text-transform: uppercase;
+}
+
+.patch-advisory-viewport {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+}
+
+.patch-advisory-track {
+    display: inline-flex;
+    align-items: center;
+    gap: 30px;
+    min-width: max-content;
+    padding: 0 24px;
+    white-space: nowrap;
+    animation: patch-advisory-scroll 34s linear infinite;
+}
+
+.patch-advisory-banner:hover .patch-advisory-track,
+.patch-advisory-banner:focus-within .patch-advisory-track {
+    animation-play-state: paused;
+}
+
+.patch-advisory-profile {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: #8a3000;
+    font: inherit;
+    font-weight: 800;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+.opatch-current-strip.is-v216 .opatch-current-card.is-posture {
+    border-left: 4px solid #b54708;
+}
+
+.opatch-current-strip.is-v216.is-healthy .opatch-current-card.is-posture {
+    border-left-color: #18864b;
+}
+
+.opatch-current-strip.is-v216.is-warning .opatch-current-card.is-posture strong {
+    color: #8a3000;
+}
+
+.opatch-current-strip.is-v216.is-healthy .opatch-current-card.is-posture strong {
+    color: #146c3a;
+}
+
+.opatch-current-strip.is-v216.is-unknown .opatch-current-card.is-posture {
+    border-left-color: #6b7280;
+}
+
+.opatch-current-strip.is-v216.is-unknown .opatch-current-card.is-posture strong {
+    color: #4b5563;
+}
+
+@keyframes patch-advisory-scroll {
+    from { transform: translateX(42vw); }
+    to { transform: translateX(-100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .patch-advisory-track {
+        animation: none;
+        min-width: 100%;
+        white-space: normal;
+        flex-wrap: wrap;
+        padding-block: 8px;
+    }
+}
+
 .workspace-sidebar {
     background:
         linear-gradient(180deg, rgba(38, 35, 32, 0.98), rgba(28, 25, 23, 0.99)),

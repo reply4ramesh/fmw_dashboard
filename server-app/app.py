@@ -78,6 +78,7 @@ from notification_store import (
     delete_notification_recipient,
 )
 from notification_alerts import build_attention_center
+from patch_advisory import build_patch_advisory
 from support_store import (
     get_update_proxy_settings,
     save_update_proxy_settings,
@@ -657,7 +658,7 @@ class DashboardCache(object):
         for environment in environment_records:
             environment_id = str(environment.get("id") or "")
             snapshot = load_environment_snapshot(DB_PATH, environment.get("id")) or {}
-            snapshot = dict(snapshot)
+            snapshot = hydrate_dashboard_payload(dict(snapshot))
             snapshot["job"] = read_job_status(DB_PATH, environment.get("id"))
             snapshots[environment_id] = snapshot
             snapshot_overview = environment_overview_from_snapshot(DB_PATH, environment)
@@ -670,6 +671,7 @@ class DashboardCache(object):
             "monitoringServer": monitoring,
             "environments": environments,
             "attention": build_attention_center(environment_records, snapshots, get_notification_settings(DB_PATH)),
+            "patchAdvisory": build_patch_advisory(environment_records, snapshots),
             "operations": config.get("operations") or {},
             "help": build_help_details(),
         }
