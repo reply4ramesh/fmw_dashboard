@@ -414,6 +414,15 @@ section "Validating application modules"
   "${INSTALL_DIR}/upgrade_runtime.py" \
   "${INSTALL_DIR}/upgrade_watcher.py"
 
+section "Initializing dashboard configuration"
+(
+  cd "${INSTALL_DIR}"
+  "${INSTALL_DIR}/venv/bin/python" -c \
+    "from config_store import load_config; load_config('${INSTALL_DIR}/config.json')"
+)
+chown "${SERVICE_USER}:${SERVICE_USER}" "${INSTALL_DIR}/config.json"
+chmod 640 "${INSTALL_DIR}/config.json"
+
 systemctl daemon-reload
 systemctl enable "${SERVICE_NAME}"
 systemctl restart "${SERVICE_NAME}"
@@ -422,6 +431,25 @@ systemctl enable "${UPGRADE_SERVICE_NAME}"
 systemctl restart "${UPGRADE_SERVICE_NAME}"
 systemctl is-active "${UPGRADE_SERVICE_NAME}"
 systemctl enable --now "${CRON_SERVICE_NAME}"
+
+section "Waiting for dashboard readiness"
+DASHBOARD_READY=0
+for _attempt in $(seq 1 30); do
+  if "${INSTALL_DIR}/venv/bin/python" -c \
+    "import json; from urllib.request import build_opener, ProxyHandler; opener = build_opener(ProxyHandler({})); health = json.load(opener.open('http://127.0.0.1:${DASHBOARD_PORT}/healthz', timeout=3)); app = json.load(opener.open('http://127.0.0.1:${DASHBOARD_PORT}/api/app', timeout=5)); assert health.get('status') == 'ok' and not app.get('error')" \
+    >/dev/null 2>&1; then
+    DASHBOARD_READY=1
+    break
+  fi
+  sleep 1
+done
+if [[ "${DASHBOARD_READY}" -ne 1 ]]; then
+  echo "Dashboard service started but did not pass the startup API checks." >&2
+  systemctl status "${SERVICE_NAME}" --no-pager >&2 || true
+  journalctl -u "${SERVICE_NAME}" -n 100 --no-pager >&2 || true
+  exit 1
+fi
+echo "Dashboard health and application APIs are ready."
 
 section "Install complete"
 echo "${PRODUCT_NAME} install complete."
