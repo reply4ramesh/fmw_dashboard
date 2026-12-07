@@ -4658,7 +4658,7 @@ def get_weblogic_metrics(target, environment, opatch_future=None, keystore_futur
             runtime_metrics_error = combined_error
             if callable(progress):
                 progress("WLST extended runtime collection returned no parsed rows.")
-        if combined_result.get("exit_code") != 0 and not (server_inventory or deployments or stuck_threads or jdbc_pools or runtime_row_count):
+        if candidate_result.get("exit_code") != 0 and not (server_inventory or deployments or stuck_threads or jdbc_pools or runtime_row_count):
             configuration_error = combined_error
 
     if False and weblogic_ready:
