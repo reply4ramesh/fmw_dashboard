@@ -43,7 +43,7 @@ from config_store import (
     load_config,
     normalize_ssh_profile_payload,
 )
-from configuration_comparison import build_comparison, comparison_targets
+from configuration_comparison import build_comparison, comparison_products, comparison_targets
 from environment_registry import (
     delete_patch_connection,
     delete_environment,
@@ -1724,9 +1724,23 @@ class Handler(BaseHTTPRequestHandler):
     def handle_comparison_targets(self):
         try:
             environments, snapshots = self._comparison_context()
+            targets = comparison_targets(environments, snapshots)
+            valid_ids = {item.get("id") for item in targets}
+            settings = dict(get_global_defaults(DB_PATH, include_secret=False).get("comparisons") or {})
+            products = comparison_products(targets)
+            eligible_products = {item.get("id") for item in products}
+            settings["productId"] = settings.get("productId") if settings.get("productId") in eligible_products else ""
+            product_target_ids = {
+                item.get("id") for item in targets
+                if settings["productId"] and settings["productId"] in (item.get("products") or [])
+            }
+            valid_selection_ids = product_target_ids or valid_ids
+            settings["baselineId"] = settings.get("baselineId") if settings.get("baselineId") in valid_selection_ids else ""
+            settings["targetIds"] = [item for item in settings.get("targetIds") or [] if item in valid_selection_ids]
             self.send_json(200, {
-                "targets": comparison_targets(environments, snapshots),
-                "settings": (get_global_defaults(DB_PATH, include_secret=False).get("comparisons") or {}),
+                "targets": targets,
+                "products": products,
+                "settings": settings,
             })
         except Exception as exc:
             self.send_json(500, {"error": str(exc)})
@@ -1740,6 +1754,7 @@ class Handler(BaseHTTPRequestHandler):
                 snapshots,
                 str(payload.get("baselineId") or ""),
                 [str(item) for item in payload.get("targetIds") or []],
+                str(payload.get("productId") or ""),
             )
             self.send_json(200, result)
         except ValueError as exc:

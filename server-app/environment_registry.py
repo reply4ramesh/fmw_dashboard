@@ -132,6 +132,7 @@ def default_global_defaults():
         },
         "comparisons": {
             "automaticEnabled": False,
+            "productId": "",
             "baselineId": "",
             "targetIds": [],
         },
@@ -205,6 +206,7 @@ def save_global_defaults(db_path, payload):
     integrations["patchPilotUrl"] = patch_pilot_url.rstrip("/") + "/" if patch_pilot_url else ""
     comparisons = normalized.get("comparisons") or {}
     comparisons["automaticEnabled"] = coerce_bool(comparisons.get("automaticEnabled"), False)
+    comparisons["productId"] = str(comparisons.get("productId") or "").strip().lower()
     comparisons["baselineId"] = str(comparisons.get("baselineId") or "").strip()
     comparisons["targetIds"] = [str(item).strip() for item in comparisons.get("targetIds") or [] if str(item).strip()]
     with _connect(db_path) as conn:
