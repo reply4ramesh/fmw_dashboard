@@ -2,7 +2,12 @@ import copy
 import json
 import os
 import re
+import tempfile
+import threading
 from urllib.parse import urlparse
+
+
+_CONFIG_WRITE_LOCK = threading.Lock()
 
 
 DEFAULT_OAM_CHECKS = [
@@ -1484,14 +1489,28 @@ def load_config(path):
 
 
 def save_config(path, config):
-    directory = os.path.dirname(path)
-    if directory and not os.path.isdir(directory):
-        os.makedirs(directory)
-    temp_path = "{0}.tmp".format(path)
-    with open(temp_path, "w", encoding="utf-8") as handle:
-        json.dump(config, handle, indent=2, sort_keys=False)
-        handle.write("\n")
-    os.replace(temp_path, path)
+    with _CONFIG_WRITE_LOCK:
+        directory = os.path.dirname(path)
+        if directory and not os.path.isdir(directory):
+            os.makedirs(directory)
+        file_descriptor, temp_path = tempfile.mkstemp(
+            prefix="{0}.".format(os.path.basename(path)),
+            suffix=".tmp",
+            dir=directory or ".",
+        )
+        try:
+            with os.fdopen(file_descriptor, "w", encoding="utf-8") as handle:
+                json.dump(config, handle, indent=2, sort_keys=False)
+                handle.write("\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temp_path, path)
+        except Exception:
+            try:
+                os.unlink(temp_path)
+            except OSError:
+                pass
+            raise
 
 
 def find_environment(config, environment_id):
