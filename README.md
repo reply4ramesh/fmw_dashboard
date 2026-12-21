@@ -1,5 +1,9 @@
 # FMW Operations Console
 
+## Version 218
+
+Version 218 keeps global Attention as the cross-environment view and adds selected-profile alert summaries beside the metrics they describe. Infrastructure and Application Metrics now show their own critical and warning counts in the sidebar and at the top of the corresponding page. Selecting an alert opens the affected Server Metrics or Product View directly, so an administrator can move from the profile symptom to the relevant evidence without searching through each page.
+
 ## Version 169
 
 Version 169 corrects the OPatch current-level display so recommendation rows are never presented as installed patches. The Current Bundle Patch or Current Stack Bundle card now comes only from patches actually returned by OPatch inventory. When no installed patches are reported, the dashboard identifies the current level as a base installation and keeps the recommendation in the warning state. When the recommended patch is genuinely present in inventory, the recommendation remains green and reports the latest bundle level as applied.

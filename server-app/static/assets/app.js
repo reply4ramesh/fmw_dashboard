@@ -23,7 +23,7 @@ const OUD_METRIC_GROUPS=[{id:"runtime",label:"Runtime Details"},{id:"backends",l
 const DEFAULT_OID_METRIC_GROUPS=["opatch","certificates","configset","schema","catalogs"];
 const OID_METRIC_GROUPS=[{id:"opatch",label:"OPatch"},{id:"certificates",label:"Certificates"},{id:"configset",label:"OID Instance Info"},{id:"system",label:"System Information"},{id:"schema",label:"Schema"},{id:"passwordPolicies",label:"Password Policies"},{id:"externalPlugins",label:"External Authentication Plugins"},{id:"catalogs",label:"Indexed Attributes"},{id:"monitor",label:"cn=monitor Categories"},{id:"workQueue",label:"Work Queue"},{id:"clientConnections",label:"Client Connections"},{id:"version",label:"Version"},{id:"dipProfiles",label:"DIP Profiles"},{id:"defaultSubscriber",label:"Default Subscriber"},{id:"orclaci",label:"orclaci"},{id:"replicationConfig",label:"Replication Configset"}];
 const STORAGE_KEYS={version:"iam-monitoring.uiVersion",activeContext:"iam-monitoring.activeContext",activeSection:"iam-monitoring.activeSection",activeProductTab:"iam-monitoring.activeProductTab",lastEnvironmentId:"iam-monitoring.lastEnvironmentId",navGroups:"iam-monitoring.navGroups"};
-const UI_STATE_VERSION="2026-12-06-patchpilot-service-detection-v210";
+const UI_STATE_VERSION="2026-12-21-profile-attention-routing-v218";
 const MESSAGE_AUTO_DISMISS_MS=5000;
 const state={appShell:null,admin:null,notifications:null,dashboard:null,activeContext:"administration",activeSection:"admin-environments",activeProductTab:"oud",activeWeblogicProductTab:"weblogic",activeOidProductTab:"oracleHome",activeWeblogicOracleHomeNode:"node1",activeClusterServerMetricsNode:"node1",lastEnvironmentId:null,navGroups:{overview:true,infrastructure:true,applications:true,logs:true},collectorRefreshEnvironmentId:null,collectorRefreshDeadline:0,upgradeRefreshDeadline:0,updateCheck:null,isCheckingUpdates:false,isRefreshing:false,editingEnvironmentId:null,editingRecipientId:null,environmentModalOpen:false,message:null,isLoading:false,loadedWeblogicMetricGroups:DEFAULT_WEBLOGIC_METRIC_GROUPS.slice(),loadedOaaMetricGroups:DEFAULT_OAA_METRIC_GROUPS.slice(),loadedOudMetricGroups:DEFAULT_OUD_METRIC_GROUPS.slice(),loadedOidMetricGroups:DEFAULT_OID_METRIC_GROUPS.slice(),oaaPropertySearchTerm:"",selectedOudInstanceNames:[],oudInstanceSelectionTouched:false,logScope:{environmentId:"",profiles:[],activeProfileId:"",activeGroupId:"",files:[],selectedFile:"",logText:"",isLoading:false,isReading:false,error:"",viewMode:"tail",tailLines:500,filterText:"",filterLevel:"all",filterLogger:"",analysisOnlyProblems:false,fileFilter:""}};
 let collectorRefreshTimer=0;
@@ -2816,5 +2816,82 @@ ensureNavGroupOpenForSection(state.activeSection);
 persistState();
 render();
 },true);
+
+// Version 218: keep profile-specific warnings beside the metrics they describe.
+function currentProfileAttentionAlertsV218(){
+const environmentId=currentEnvironmentId();
+if(!environmentId||isAdministrationContext())return[];
+return coerceList((((state.appShell||{}).attention)||{}).alerts).filter(function(alert){return String(alert.environmentId||"")===environmentId;}).sort(function(left,right){
+const rank={critical:0,warning:1};
+const leftKey=String(left.severity||"warning").toLowerCase();
+const rightKey=String(right.severity||"warning").toLowerCase();
+const leftRank=Object.prototype.hasOwnProperty.call(rank,leftKey)?rank[leftKey]:2;
+const rightRank=Object.prototype.hasOwnProperty.call(rank,rightKey)?rank[rightKey]:2;
+return leftRank-rightRank;
+});
+}
+
+function profileAttentionAlertsForSectionV218(section){
+return currentProfileAttentionAlertsV218().filter(function(alert){return attentionDestinationV207(alert).section===section;});
+}
+
+function profileAttentionSummaryV218(section){
+const alerts=profileAttentionAlertsForSectionV218(section);
+return{
+alerts:alerts,
+critical:alerts.filter(function(alert){return String(alert.severity||"").toLowerCase()==="critical";}).length,
+warning:alerts.filter(function(alert){return String(alert.severity||"").toLowerCase()==="warning";}).length
+};
+}
+
+function renderProfileAttentionPanelV218(section){
+const summary=profileAttentionSummaryV218(section);
+if(!summary.alerts.length)return"";
+const record=selectedEnvironmentRecord()||selectedEnvironmentOverview()||{};
+const infrastructure=section==="env-server";
+const heading=infrastructure?"Infrastructure attention":"Application attention";
+const destination=infrastructure?"Server Metrics":"Product Views";
+const summaryParts=[];
+if(summary.critical)summaryParts.push(`${summary.critical} critical`);
+if(summary.warning)summaryParts.push(`${summary.warning} warning`);
+return`<section class="profile-attention-panel ${summary.critical?"has-critical":"has-warning"}" aria-label="${escapeHtml(heading)}"><div class="profile-attention-heading"><div><span class="profile-attention-kicker">Selected profile</span><h3>${escapeHtml(heading)}</h3><p>${escapeHtml(summaryParts.join(", "))} for ${escapeHtml(environmentName(record))}. Select an item to open the affected metrics.</p></div><span class="profile-attention-total">${escapeHtml(summary.alerts.length)}</span></div><div class="profile-attention-list">${summary.alerts.map(function(alert){const severity=String(alert.severity||"warning").toLowerCase();const product=String(alert.product||"");const routedProduct=attentionDestinationV207(alert).product;const destinationLabel=routedProduct?startCase(routedProduct):(product?startCase(product):destination);return`<button type="button" class="profile-attention-item is-${escapeHtml(severity)}" data-attention-environment="${escapeHtml(alert.environmentId||"")}" data-attention-type="${escapeHtml(alert.eventType||"")}" data-attention-product="${escapeHtml(product)}"><span class="attention-alert-severity is-${escapeHtml(severity)}">${escapeHtml(severity)}</span><span class="profile-attention-copy"><strong>${escapeHtml(alert.title||"Attention required")}</strong><small>${escapeHtml(alert.detail||"")}</small></span><span class="profile-attention-destination">${escapeHtml(destinationLabel)}</span></button>`;}).join("")}</div></section>`;
+}
+
+function prependProfileAttentionV218(html,section){
+const panel=renderProfileAttentionPanelV218(section);
+if(!panel)return html;
+const stack='<div class="content-stack">';
+if(String(html||"").startsWith(stack))return String(html).replace(stack,`${stack}${panel}`);
+return`${stack}${panel}${html}</div>`;
+}
+
+function renderProfileAttentionSidebarBadgesV218(){
+if(state.appMode==="patchpilot"||isAdministrationContext()||!refs.sidebarNav)return;
+[
+{section:"env-server",group:"infrastructure"},
+{section:"env-applications",group:"applications"}
+].forEach(function(item){
+const summary=profileAttentionSummaryV218(item.section);
+if(!summary.alerts.length)return;
+const tone=summary.critical?"critical":"warning";
+const title=[summary.critical?`${summary.critical} critical`:"",summary.warning?`${summary.warning} warning`:""].filter(Boolean).join(", ");
+const badge=`<span class="profile-attention-nav-badge is-${tone}" title="${escapeHtml(title)}">${escapeHtml(summary.alerts.length)}</span>`;
+const groupLabel=refs.sidebarNav.querySelector(`[data-nav-group-toggle="${item.group}"] > span:first-child`);
+const itemLabel=refs.sidebarNav.querySelector(`[data-section="${item.section}"] .nav-item-label`);
+if(groupLabel)groupLabel.insertAdjacentHTML("beforeend",badge);
+if(itemLabel)itemLabel.insertAdjacentHTML("beforeend",badge);
+});
+}
+
+const renderSidebarBeforeV218=renderSidebar;
+renderSidebar=function(){renderSidebarBeforeV218();renderProfileAttentionSidebarBadgesV218();};
+
+const renderPageContentBeforeV218=renderPageContent;
+renderPageContent=function(){
+const html=renderPageContentBeforeV218();
+if(state.appMode==="patchpilot"||isAdministrationContext())return html;
+if(state.activeSection==="env-server"||state.activeSection==="env-applications")return prependProfileAttentionV218(html,state.activeSection);
+return html;
+};
 
 loadStoredState();render();loadAllData(false);
