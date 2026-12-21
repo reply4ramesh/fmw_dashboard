@@ -24,8 +24,8 @@ class ProfileAttentionV218Tests(unittest.TestCase):
         self.assertIn(".profile-attention-panel", styles)
         self.assertIn(".profile-attention-item", styles)
 
-    def test_version_is_218(self):
-        self.assertEqual("218", (ROOT / "VERSION").read_text(encoding="utf-8").strip())
+    def test_version_tracks_current_release(self):
+        self.assertEqual("219", (ROOT / "VERSION").read_text(encoding="utf-8").strip())
 
 
 if __name__ == "__main__":

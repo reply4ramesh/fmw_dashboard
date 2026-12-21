@@ -1,5 +1,9 @@
 # FMW Operations Console
 
+## Version 219
+
+Version 219 detects when an open browser tab is still running an older JavaScript bundle after the dashboard service upgrades. The tab performs one cache-busted reload so the running service version, sidebar badges, and page features stay aligned. Profile-specific attention remains routed by category: infrastructure alerts appear under Server Metrics, while application, WebLogic, and certificate alerts appear under Product Views.
+
 ## Version 218
 
 Version 218 keeps global Attention as the cross-environment view and adds selected-profile alert summaries beside the metrics they describe. Infrastructure and Application Metrics now show their own critical and warning counts in the sidebar and at the top of the corresponding page. Selecting an alert opens the affected Server Metrics or Product View directly, so an administrator can move from the profile symptom to the relevant evidence without searching through each page.

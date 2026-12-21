@@ -22,6 +22,9 @@ class StaticAssetVersionTests(unittest.TestCase):
         app_js = (APP_ROOT / "static" / "assets" / "app.js").read_text(encoding="utf-8")
 
         self.assertIn("v{0}".format(version), app_js)
+        self.assertIn('const UI_BUNDLE_VERSION="{0}"'.format(version), app_js)
+        self.assertIn("refreshUiBundleIfNeeded", app_js)
+        self.assertIn('url.searchParams.set("uiVersion",runningVersion)', app_js)
 
     def test_patchpilot_uses_current_cache_busting_version(self):
         version = (APP_ROOT / "patchpilot" / "VERSION").read_text(encoding="utf-8").strip()
