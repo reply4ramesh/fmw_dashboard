@@ -1,5 +1,9 @@
 # FMW Operations Console
 
+## Version 220
+
+Version 220 updates Oracle KM KA754 recommendations to the December 2026 IDM Stack Patch Bundles: Patch `40410673` for 14c (`14.1.2.1.261205`) and Patch `40390705` for 12.2.1.4 (`12.2.1.4.261202`). November SPB installations are now identified as behind the recommended level, while December wrapper patches are recognized as current. The bundled catalogs and the no-file fallback contain the December constituent patches and preserve supersedence history for accurate component-level and standalone OID/OUD recommendations.
+
 ## Version 219
 
 Version 219 detects when an open browser tab is still running an older JavaScript bundle after the dashboard service upgrades. The tab performs one cache-busted reload so the running service version, sidebar badges, and page features stay aligned. Profile-specific attention remains routed by category: infrastructure alerts appear under Server Metrics, while application, WebLogic, and certificate alerts appear under Product Views.
