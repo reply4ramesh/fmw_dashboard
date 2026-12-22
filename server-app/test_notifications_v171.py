@@ -130,6 +130,27 @@ class NotificationPolicyStoreTests(unittest.TestCase):
         self.assertEqual("selected", saved["environmentScope"])
         self.assertEqual(["oig-prod", "oud-prod"], saved["environmentIds"])
 
+    def test_previous_default_sender_name_is_rebranded(self):
+        save_notification_settings(self.db_path, {"senderName": "Customer Sender"})
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            conn.execute(
+                "UPDATE notification_settings SET sender_name = ? WHERE id = 1",
+                ("FMW Operations Console",),
+            )
+            conn.commit()
+
+        settings = get_notification_settings(self.db_path)
+
+        self.assertEqual("FMW Monitoring Console", settings["senderName"])
+
+    def test_customer_sender_name_is_preserved(self):
+        settings = save_notification_settings(
+            self.db_path,
+            {"senderName": "Customer Middleware Alerts"},
+        )
+
+        self.assertEqual("Customer Middleware Alerts", settings["senderName"])
+
 
 class NotificationAlertTests(unittest.TestCase):
     def setUp(self):
@@ -215,7 +236,7 @@ class NotificationAlertTests(unittest.TestCase):
     def test_send_mail_includes_plain_text_and_html_alternatives(self, smtp):
         settings = {
             "smtpHost": "mail.example.com", "smtpPort": 25, "smtpUsername": "",
-            "smtpPassword": "", "senderName": "FMW Operations Console",
+            "smtpPassword": "", "senderName": "FMW Monitoring Console",
             "senderEmail": "fmw@example.com", "securityMode": "none",
         }
         _send_mail(

@@ -344,7 +344,7 @@ def _email_html(title, severity, environment_name, status, collected, intro, eve
 <tr><td style="padding:9px 18px;background:#161616;border-bottom:3px solid #c74634;">
 <table role="presentation" cellpadding="0" cellspacing="0"><tr>
 <td style="padding-right:16px;"><img src="cid:oracle-logo-2026" alt="Oracle" width="150" style="display:block;width:150px;max-width:150px;height:auto;border:0;"></td>
-<td style="padding-left:16px;border-left:1px solid #667085;color:#ffffff;font-size:14px;font-weight:700;white-space:nowrap;">FMW OPERATIONS CONSOLE</td>
+<td style="padding-left:16px;border-left:1px solid #667085;color:#ffffff;font-size:14px;font-weight:700;white-space:nowrap;">FMW MONITORING CONSOLE</td>
 </tr></table></td></tr>
 <tr><td style="padding:24px 24px 8px;">
 <span style="display:inline-block;padding:5px 10px;border-radius:14px;background:{soft};color:{accent};font-size:11px;font-weight:800;">{severity_label}</span>
@@ -356,7 +356,7 @@ def _email_html(title, severity, environment_name, status, collected, intro, eve
 </table>
 {event_section}
 </td></tr>
-<tr><td style="padding:18px 24px 22px;color:#667085;font-size:11px;line-height:1.5;border-top:1px solid #eaecf0;">Generated automatically by FMW Operations Console. Alert delivery follows the configured profile scope, severity routing, and repeat interval.</td></tr>
+<tr><td style="padding:18px 24px 22px;color:#667085;font-size:11px;line-height:1.5;border-top:1px solid #eaecf0;">Generated automatically by FMW Monitoring Console. Alert delivery follows the configured profile scope, severity routing, and repeat interval.</td></tr>
 </table></td></tr></table></body></html>""".format(
         soft=palette["soft"], accent=palette["accent"], severity_label=_escape(palette["label"]),
         title=_escape(title), intro=_escape(intro), environment=_escape(environment_name),
@@ -366,7 +366,7 @@ def _email_html(title, severity, environment_name, status, collected, intro, eve
 
 def _send_mail(settings, recipients, subject, body, html_body=None):
     message = EmailMessage()
-    sender_name = settings.get("senderName") or "FMW Operations Console"
+    sender_name = settings.get("senderName") or "FMW Monitoring Console"
     sender_email = settings.get("senderEmail") or settings.get("smtpUsername") or ""
     message["Subject"] = subject
     message["From"] = "{0} <{1}>".format(sender_name, sender_email)
@@ -444,7 +444,7 @@ def send_environment_alerts(db_path, environment, dashboard, progress=None):
             recipients = _recipients_for_severity(db_path, "warning")
             if recipients:
                 environment_name = environment.get("name") or environment_id or "environment"
-                subject = "FMW Operations Console recovered: {0}".format(environment_name)
+                subject = "FMW Monitoring Console recovered: {0}".format(environment_name)
                 body = "The latest collector snapshot no longer contains the previous alert conditions.\n\nEnvironment: {0}\nStatus: {1}".format(environment_name, (dashboard or {}).get("status") or "healthy")
                 html_body = _email_html(
                     "Environment recovered", "healthy", environment_name,
@@ -466,9 +466,9 @@ def send_environment_alerts(db_path, environment, dashboard, progress=None):
         return {"sent": False, "reason": "no_matching_recipients"}
 
     environment_name = environment.get("name") or environment_id or "environment"
-    subject = "FMW Operations Console {0}: {1}".format(severity.upper(), environment_name)
+    subject = "FMW Monitoring Console {0}: {1}".format(severity.upper(), environment_name)
     body_lines = [
-        "FMW Operations Console detected {0} alert(s).".format(len(events)),
+        "FMW Monitoring Console detected {0} alert(s).".format(len(events)),
         "",
         "Environment: {0}".format(environment_name),
         "Status: {0}".format((dashboard or {}).get("status") or severity),
@@ -504,7 +504,7 @@ def send_collection_success_notification(db_path, environment, dashboard, progre
         return {"sent": False, "reason": "no_matching_recipients"}
     environment_name = environment.get("name") or environment.get("id") or "environment"
     job = (dashboard or {}).get("job") or {}
-    subject = "FMW Operations Console collection completed: {0}".format(environment_name)
+    subject = "FMW Monitoring Console collection completed: {0}".format(environment_name)
     body = "\n".join([
         "The environment collector completed successfully.",
         "",
@@ -545,7 +545,7 @@ def send_collection_failure_notification(db_path, environment, error, trigger="s
     if previous.get("signature") == signature and now - int(previous.get("sentAt") or 0) < repeat_seconds:
         return {"sent": False, "reason": "deduped"}
     environment_name = environment.get("name") or environment_id
-    subject = "FMW Operations Console collector failed: {0}".format(environment_name)
+    subject = "FMW Monitoring Console collector failed: {0}".format(environment_name)
     body = "\n".join([
         "The environment collector failed before completing its snapshot.",
         "",

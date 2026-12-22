@@ -8,6 +8,8 @@ from urllib.parse import urlparse
 
 
 _CONFIG_WRITE_LOCK = threading.Lock()
+DEFAULT_DASHBOARD_TITLE = "FMW Monitoring Console"
+LEGACY_DASHBOARD_TITLES = {"FMW Operations Console"}
 
 
 DEFAULT_OAM_CHECKS = [
@@ -655,7 +657,7 @@ def default_environment(name=None, host=None):
 
 def default_config():
     return {
-        "dashboard_title": "FMW Operations Console",
+        "dashboard_title": DEFAULT_DASHBOARD_TITLE,
         "monitoring_server": {
             "name": "IAM Monitoring Server",
             "host": "localhost",
@@ -1387,8 +1389,12 @@ def normalize_config(config):
     operations = config.get("operations") or {}
     environments = [normalize_environment(item) for item in config.get("environments", [])]
 
+    dashboard_title = str(config.get("dashboard_title") or defaults["dashboard_title"]).strip()
+    if dashboard_title in LEGACY_DASHBOARD_TITLES:
+        dashboard_title = DEFAULT_DASHBOARD_TITLE
+
     return {
-        "dashboard_title": str(config.get("dashboard_title") or defaults["dashboard_title"]).strip(),
+        "dashboard_title": dashboard_title,
         "monitoring_server": {
             "name": str(monitoring_server.get("name") or defaults["monitoring_server"]["name"]).strip(),
             "host": str(monitoring_server.get("host") or defaults["monitoring_server"]["host"]).strip(),

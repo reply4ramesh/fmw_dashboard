@@ -114,13 +114,14 @@ GITHUB_OWNER = os.environ.get("IAM_MONITORING_GITHUB_OWNER", "reply4ramesh")
 GITHUB_REPO = os.environ.get("IAM_MONITORING_GITHUB_REPO", "fmw_dashboard")
 GITHUB_BRANCH = os.environ.get("IAM_MONITORING_GITHUB_BRANCH", "main")
 UPLOADED_KEY_ROOT = os.path.join(os.path.dirname(DB_PATH), "uploaded_keys")
-PRODUCT_NAME = "FMW Operations Console"
+PRODUCT_NAME = "FMW Monitoring Console"
 PATCHPILOT_ROUTE = "/patchpilot"
 PATCHPILOT_HTTPD = None
 PATCHPILOT_THREAD = None
 LEGACY_PRODUCT_NAMES = {
     "Oracle Identity & Access Management Dashboard",
     "FMW Monitoring Dashboard",
+    "FMW Operations Console",
 }
 
 
@@ -1313,11 +1314,11 @@ def send_notification_test(db_path, payload):
 
     message = EmailMessage()
     sender_name = normalize_product_name(settings.get("senderName"))
-    message["Subject"] = "FMW Operations Console notification test"
+    message["Subject"] = "FMW Monitoring Console notification test"
     message["From"] = "{0} <{1}>".format(sender_name, settings.get("senderEmail"))
     message["To"] = target_email
     message.set_content(
-        "This is a test email from FMW Operations Console.\n\n"
+        "This is a test email from FMW Monitoring Console.\n\n"
         "If you received this message, the SMTP configuration is working."
     )
 
@@ -2253,7 +2254,7 @@ def start_embedded_patchpilot():
 def main():
     start_embedded_patchpilot()
     httpd = ThreadingHTTPServer((HOST, PORT), Handler)
-    print("FMW Operations Console listening on http://{0}:{1}".format(HOST, PORT))
+    print("FMW Monitoring Console listening on http://{0}:{1}".format(HOST, PORT))
     try:
         httpd.serve_forever()
     finally:

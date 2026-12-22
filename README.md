@@ -1,4 +1,8 @@
-# FMW Operations Console
+# FMW Monitoring Console
+
+## Version 223
+
+Version 223 rebrands the product as **FMW Monitoring Console** across the dashboard, browser titles, reports, help pages, installer and upgrade output, and email notifications. Existing installations automatically replace the previous default dashboard and email sender names while preserving customer-defined names. The `iam-monitoring` package, service, database, and upgrade paths remain unchanged for compatibility.
 
 ## Version 222
 
@@ -62,15 +66,15 @@ Version 160 separates the PatchPilot SSH login account from the Oracle software 
 
 ## Version 159
 
-Version 159 makes the embedded PatchPilot static-file handler compatible with the Python 3.6 runtime used by existing FMW Operations Console installations. This fixes the `Remote end closed connection without response` error when opening the PatchPilot tab after upgrading to version 158.
+Version 159 makes the embedded PatchPilot static-file handler compatible with the Python 3.6 runtime used by existing console installations. This fixes the `Remote end closed connection without response` error when opening the PatchPilot tab after upgrading to version 158.
 
 ## Version 158
 
-Version 158 bundles the complete PatchPilot 1.1.1 application into the FMW Operations Console. Selecting **PatchPilot** opens its SSH and patch-source Connect step immediately, defaults patch type to **Stack Patch Bundle**, and changes the guided left-side workflow for SPB versus other patch types. PatchPilot now runs through the console's own `/patchpilot/` route, so no separate PatchPilot URL or monitoring connection profile is required.
+Version 158 bundles the complete PatchPilot 1.1.1 application into the console. Selecting **PatchPilot** opens its SSH and patch-source Connect step immediately, defaults patch type to **Stack Patch Bundle**, and changes the guided left-side workflow for SPB versus other patch types. PatchPilot now runs through the console's own `/patchpilot/` route, so no separate PatchPilot URL or monitoring connection profile is required.
 
 ## Version 157
 
-The product is now named **FMW Operations Console** to represent its monitoring, log analysis, reporting, and guided patching capabilities. The existing `iam-monitoring` package, service, database, and upgrade paths remain unchanged for compatibility.
+The product was renamed to represent its monitoring, log analysis, reporting, and guided patching capabilities. The existing `iam-monitoring` package, service, database, and upgrade paths remained unchanged for compatibility.
 
 PatchPilot no longer creates or inherits dashboard environment profiles. The PatchPilot mode connects to the existing PatchPilot application and embeds its own SSH and patch-source Connect workflow directly in the console, with an **Open Separately** fallback.
 

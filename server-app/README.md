@@ -1,4 +1,4 @@
-# FMW Operations Console Server
+# FMW Monitoring Console Server
 
 This directory contains the IAM monitoring dashboard server, administration API, Linux installer, scheduler, and upgrade utilities.
 

@@ -1,6 +1,18 @@
 import unittest
 
-from config_store import default_oam_checks, normalize_oam_checks
+from config_store import default_oam_checks, normalize_config, normalize_oam_checks
+
+
+class BrandingMigrationTests(unittest.TestCase):
+    def test_previous_default_dashboard_title_is_rebranded(self):
+        config = normalize_config({"dashboard_title": "FMW Operations Console"})
+
+        self.assertEqual("FMW Monitoring Console", config["dashboard_title"])
+
+    def test_customer_dashboard_title_is_preserved(self):
+        config = normalize_config({"dashboard_title": "Customer Middleware Console"})
+
+        self.assertEqual("Customer Middleware Console", config["dashboard_title"])
 
 
 class OamCheckUrlTests(unittest.TestCase):

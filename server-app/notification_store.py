@@ -5,12 +5,16 @@ from contextlib import closing
 from datetime import datetime
 
 
+DEFAULT_SENDER_NAME = "FMW Monitoring Console"
+LEGACY_DEFAULT_SENDER_NAMES = {"FMW Operations Console"}
+
+
 DEFAULT_NOTIFICATION_SETTINGS = {
     "smtpHost": "",
     "smtpPort": 587,
     "smtpUsername": "",
     "smtpPassword": "",
-    "senderName": "FMW Operations Console",
+    "senderName": DEFAULT_SENDER_NAME,
     "senderEmail": "",
     "securityMode": "starttls",
     "enabled": False,
@@ -129,6 +133,13 @@ def _normalize_security_mode(value):
     return mode if mode in VALID_SECURITY_MODES else DEFAULT_NOTIFICATION_SETTINGS["securityMode"]
 
 
+def _normalize_sender_name(value):
+    sender_name = str(value or "").strip()
+    if not sender_name or sender_name in LEGACY_DEFAULT_SENDER_NAMES:
+        return DEFAULT_SENDER_NAME
+    return sender_name
+
+
 def _normalize_severity(value):
     severity = str(value or "any").strip().lower()
     return severity if severity in VALID_SEVERITIES else "any"
@@ -198,7 +209,7 @@ def _settings_from_row(row, include_secret=False):
                 "smtpPort": row["smtp_port"] or 587,
                 "smtpUsername": row["smtp_username"] or "",
                 "smtpPassword": row["smtp_password"] or "",
-                "senderName": row["sender_name"] or "",
+                "senderName": _normalize_sender_name(row["sender_name"]),
                 "senderEmail": row["sender_email"] or "",
                 "securityMode": _normalize_security_mode(row["security_mode"]),
                 "enabled": bool(row["enabled"]),
@@ -250,7 +261,7 @@ def save_notification_settings(db_path, payload):
         "smtpPort": _coerce_int(payload.get("smtpPort"), current.get("smtpPort") or 587),
         "smtpUsername": smtp_username,
         "smtpPassword": smtp_password,
-        "senderName": str(payload.get("senderName") or current.get("senderName") or "").strip() or DEFAULT_NOTIFICATION_SETTINGS["senderName"],
+        "senderName": _normalize_sender_name(payload.get("senderName") or current.get("senderName")),
         "senderEmail": str(payload.get("senderEmail") or current.get("senderEmail") or "").strip(),
         "securityMode": _normalize_security_mode(payload.get("securityMode") or current.get("securityMode")),
         "enabled": _coerce_bool(payload.get("enabled"), current.get("enabled", False)),

@@ -1,1 +1,1 @@
-"""Bundled PatchPilot runtime for the FMW Operations Console."""
+"""Bundled PatchPilot runtime for the FMW Monitoring Console."""
