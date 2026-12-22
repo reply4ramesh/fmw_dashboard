@@ -1,5 +1,9 @@
 # FMW Operations Console
 
+## Version 221
+
+Version 221 replaces the simulated Oracle header text with Oracle's current official wordmark asset. The console, historical report, user guide, and help page now use the same approved Oracle Red logo treatment with its original proportions and clear space.
+
 ## Version 220
 
 Version 220 updates Oracle KM KA754 recommendations to the December 2026 IDM Stack Patch Bundles: Patch `40410673` for 14c (`14.1.2.1.261205`) and Patch `40390705` for 12.2.1.4 (`12.2.1.4.261202`). November SPB installations are now identified as behind the recommended level, while December wrapper patches are recognized as current. The bundled catalogs and the no-file fallback contain the December constituent patches and preserve supersedence history for accurate component-level and standalone OID/OUD recommendations.

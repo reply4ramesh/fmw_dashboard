@@ -640,17 +640,10 @@ img {
 }
 
 .oracle-wordmark {
-    display: inline-flex;
-    align-items: center;
-    min-height: 34px;
+    display: block;
+    width: 104px;
+    height: auto;
     flex: 0 0 auto;
-    color: #f80000;
-    font-size: 1.58rem;
-    font-weight: 800;
-    letter-spacing: 0.02em;
-    line-height: 1;
-    text-transform: uppercase;
-    text-shadow: 0 0 16px rgba(248, 0, 0, 0.16);
 }
 
 .topbar-brand-divider {
@@ -4404,7 +4397,7 @@ tbody tr:last-child td {
     }
 
     .oracle-wordmark {
-        font-size: 1.34rem;
+        width: 92px;
     }
 
     .topbar-brand-divider {
@@ -5782,7 +5775,7 @@ tbody tr:last-child td {
     }
 
     .oracle-wordmark {
-        font-size: 1.32rem;
+        width: 96px;
     }
 
     .topbar-title {
