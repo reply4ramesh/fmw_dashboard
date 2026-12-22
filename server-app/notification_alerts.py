@@ -11,6 +11,10 @@ from notification_store import get_notification_settings, list_notification_reci
 
 
 SEVERITY_RANK = {"healthy": 0, "configured": 0, "warning": 1, "critical": 2, "down": 2}
+EMAIL_LOGO_CID = "oracle-logo-2026"
+EMAIL_LOGO_PATH = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "static", "assets", "oracle-logo-2026.png"
+)
 
 
 def _severity_rank(value):
@@ -337,7 +341,11 @@ def _email_html(title, severity, environment_name, status, collected, intro, eve
 <html><body style="margin:0;padding:0;background:#f2f4f7;font-family:Arial,Helvetica,sans-serif;color:#101828;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f4f7;"><tr><td align="center" style="padding:24px 12px;">
 <table role="presentation" width="640" cellpadding="0" cellspacing="0" style="width:100%;max-width:640px;background:#ffffff;border:1px solid #d0d5dd;border-radius:8px;overflow:hidden;">
-<tr><td style="padding:18px 22px;background:#161616;border-bottom:3px solid #c74634;"><span style="color:#ff312d;font-size:18px;font-weight:800;">ORACLE</span><span style="color:#ffffff;font-size:14px;font-weight:700;margin-left:12px;">FMW OPERATIONS CONSOLE</span></td></tr>
+<tr><td style="padding:9px 18px;background:#161616;border-bottom:3px solid #c74634;">
+<table role="presentation" cellpadding="0" cellspacing="0"><tr>
+<td style="padding-right:16px;"><img src="cid:oracle-logo-2026" alt="Oracle" width="150" style="display:block;width:150px;max-width:150px;height:auto;border:0;"></td>
+<td style="padding-left:16px;border-left:1px solid #667085;color:#ffffff;font-size:14px;font-weight:700;white-space:nowrap;">FMW OPERATIONS CONSOLE</td>
+</tr></table></td></tr>
 <tr><td style="padding:24px 24px 8px;">
 <span style="display:inline-block;padding:5px 10px;border-radius:14px;background:{soft};color:{accent};font-size:11px;font-weight:800;">{severity_label}</span>
 <h1 style="margin:12px 0 6px;font-size:22px;line-height:1.25;color:#101828;">{title}</h1>
@@ -366,6 +374,15 @@ def _send_mail(settings, recipients, subject, body, html_body=None):
     message.set_content(body)
     if html_body:
         message.add_alternative(html_body, subtype="html")
+        if os.path.isfile(EMAIL_LOGO_PATH):
+            with open(EMAIL_LOGO_PATH, "rb") as handle:
+                message.get_payload()[-1].add_related(
+                    handle.read(),
+                    maintype="image",
+                    subtype="png",
+                    cid="<{0}>".format(EMAIL_LOGO_CID),
+                    filename="oracle-logo-2026.png",
+                )
 
     host = settings.get("smtpHost")
     port = int(settings.get("smtpPort") or 0)

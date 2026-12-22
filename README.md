@@ -1,5 +1,9 @@
 # FMW Operations Console
 
+## Version 222
+
+Version 222 makes the official Oracle wordmark clearly readable throughout the console. The dashboard, reports, help pages, and alert emails now use a larger consistent treatment, and notification emails embed the logo directly for reliable display in Outlook and other mail clients.
+
 ## Version 221
 
 Version 221 replaces the simulated Oracle header text with Oracle's current official wordmark asset. The console, historical report, user guide, and help page now use the same approved Oracle Red logo treatment with its original proportions and clear space.

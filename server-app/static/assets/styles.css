@@ -604,7 +604,7 @@ img {
     justify-content: space-between;
     gap: 24px;
     min-height: 68px;
-    padding: 14px 24px;
+    padding: 9px 24px;
     background: linear-gradient(90deg, #100f0d 0%, #161513 56%, #0f0e0c 100%);
     color: #f7f4f1;
     box-shadow:
@@ -641,7 +641,7 @@ img {
 
 .oracle-wordmark {
     display: block;
-    width: 104px;
+    width: 160px;
     height: auto;
     flex: 0 0 auto;
 }
@@ -4396,8 +4396,8 @@ tbody tr:last-child td {
         gap: 10px;
     }
 
-    .oracle-wordmark {
-        width: 92px;
+    .topbar-brand .oracle-wordmark {
+        width: 120px;
     }
 
     .topbar-brand-divider {
@@ -5775,7 +5775,7 @@ tbody tr:last-child td {
     }
 
     .oracle-wordmark {
-        width: 96px;
+        width: 144px;
     }
 
     .topbar-title {

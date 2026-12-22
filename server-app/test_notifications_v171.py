@@ -226,6 +226,9 @@ class NotificationAlertTests(unittest.TestCase):
         self.assertTrue(message.is_multipart())
         self.assertEqual("Plain fallback\n", message.get_body(preferencelist=("plain",)).get_content())
         self.assertIn("HTML alert", message.get_body(preferencelist=("html",)).get_content())
+        related_images = [part for part in message.walk() if part.get_content_type() == "image/png"]
+        self.assertEqual(1, len(related_images))
+        self.assertEqual("<oracle-logo-2026>", related_images[0]["Content-ID"])
 
     def test_disabled_event_is_not_evaluated(self):
         self.settings["eventTypes"]["memory"] = False
